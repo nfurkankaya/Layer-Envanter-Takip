@@ -1,32 +1,29 @@
 # Layer Envanter Takip
 
-Bu çalışma klasörü mevcut atölye uygulamasını korur ve Supabase ile ortak kullanım için giriş ve senkronizasyon katmanı ekler.
+Canlı uygulama: https://nfurkankaya.github.io/Layer-Envanter-Takip/
 
-## Dosyalar
+## Giriş ve kullanım
 
-- index.html: Mevcut uygulama arayüzü ve işlevleri.
-- cloud.js: E-posta/şifre oturumu, üyelik kontrolü, ortak JSON durumunun eşzamanlanması.
-- supabase-config.js: Proje URL'si ve tarayıcıda kullanılabilen publishable anahtar.
-- supabase/migrations/202612130001_shared_app_state.sql: Üye tablosu, ortak durum tablosu, RLS ve çakışma kontrollü kayıt RPC'si.
-- supabase/bootstrap_members.sql: Auth kullanıcıları oluşturulduktan sonra üç üyeyi eklemek için şablon.
+- Giriş ekranında kullanıcı adı doldurulur. Şifreyi cihazın veya tarayıcının şifre yöneticisi saklayıp doldurabilir.
+- “Beni hatırla” oturumu otomatik açmaz; her sayfa açılışında ve çıkıştan sonra giriş gerekir.
+- Her başarılı girişte uygulama Ürünler bölümünden açılır.
+- Bilgisayarın açık kalması gerekmez. Site ve ortak kayıtlar bulutta çalışır; cihazda internet bağlantısı olmalıdır.
+- Masaüstünde sol menü açıktır. Telefonda sol kenar menüsü sabittir; kategori listesini menü simgesinden açabilirsin.
+- Çıkış seçeneği sol menünün altındadır.
 
-## Güvenlik ve veri akışı
+## Veri güvenliği
 
-- main ve mevcut yedekleme dalına dokunulmaz. Değişiklikler feature/supabase-integration dalında tutulur.
-- Tarayıcıda yalnızca Supabase publishable anahtarı kullanılır. service_role/secret anahtar tarayıcıya konmaz.
-- Veritabanında RLS açıktır. Yalnızca workspace_members tablosunda üyeliği bulunan oturumlar ortak veriyi okuyabilir; yazma yalnızca üyelik ve sürüm numarasını doğrulayan RPC'den geçer.
-- atolye-v1 biçimi değiştirilmeden JSONB içinde tutulur; fotoğraflar ve eski alanlar korunur.
-- Uygulama boş ortak envanterle başlar. Eski tarayıcı kaydı buluta yüklenmez; varsa bu cihazda atolye-v1-before-cloud anahtarı altında saklanır.
-- Eşzamanlı güncellemede sürüm uyuşmazlığı varsa son yazan sessizce diğerini ezmez. Bulut yazımı durur, bu cihazın localStorage kopyası korunur ve kullanıcıdan sayfayı yenilemesi istenir.
-- save_app_state RPC'si SECURITY DEFINER kullanır; bu, tabloya doğrudan yazma izni vermeden üyelik ve revision kontrolü yapabilmesi içindir. Diğer SECURITY DEFINER yardımcı fonksiyonu API'ye açık olmayan private şemasındadır.
-- Çevrimdışı kayıtlar önce bu cihazdaki localStorage'a yazılır; internet gelince sıraya alınır. İnternet olmadan yeni oturum açmak veya ilk ortak veriyi indirmek mümkün değildir.
+- Tarayıcıda Supabase publishable key kullanılır; tablo erişimi RLS ile korunur.
+- Ortak kayıt, üyelik ve sürüm numarasını doğrulayan `save_app_state` RPC'sinden geçer.
+- Arayüz ve giriş güncellemeleri veritabanındaki ürün ve irsaliye kayıtlarını değiştirmez.
+- Şifre uygulama koduna veya tarayıcı depolamasına düz metin olarak yazılmaz. Cihazın şifre yöneticisini kullan.
 
-## Çalıştırma
+## Yerel çalıştırma
 
-Supabase CDN ve oturum yönlendirmesi için index.html dosyasını file:// ile açma. Klasörde basit bir HTTP sunucusu çalıştır:
+`file://` yerine klasörde şu komutu çalıştır:
 
-    python -m http.server 8000
+```powershell
+python -m http.server 8000
+```
 
-Ardından http://localhost:8000 adresine git. Uygulama girişi kullanıcı adıyla çalışır; Supabase Auth içinde owner kullanıcısı oluşturduktan sonra bootstrap_members.sql dosyasını Supabase SQL Editor'da bir kez çalıştır.
-
-JSON yedeği yüklemek gerekmez. İlk açılışta ortak alan boştur ve yeni ürünlerle kullanılabilir.
+Ardından `http://localhost:8000` adresini aç. Bulut girişi için internet gerekir.
