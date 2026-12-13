@@ -114,11 +114,21 @@
     }
     localStorage.setItem(KEY,JSON.stringify(S));
     document.body.classList.remove('sidebar-open');
-    tab = 'prod';
+    if (window.normalizeAppData) window.normalizeAppData();
+    tab = 'home';
     if (typeof sumPane !== 'undefined') sumPane = 'summary';
     if (typeof cf !== 'undefined') cf = 'all';
     if (typeof q !== 'undefined') q = '';
-    ready(); render(); startRealtime();
+    ready(); if(window.render) window.render(); startRealtime();
+    try {
+      var stampKey='layer-auto-backup-day',today=new Date().toISOString().slice(0,10);
+      if(localStorage.getItem(stampKey)!==today && S && window.normalizeAppData){
+        var snapshot=JSON.parse(JSON.stringify(S));delete snapshot.backups;
+        S.backups=Array.isArray(S.backups)?S.backups:[];
+        S.backups.push({date:new Date().toLocaleString('tr-TR'),label:'Otomatik günlük yedek',data:snapshot});
+        S.backups=S.backups.slice(-20);localStorage.setItem(stampKey,today);save();window.render();
+      }
+    } catch(_) {}
     if (revision === 0 && local) toast('Boş ortak alan açıldı; bu cihazdaki eski kayıt ayrı yedeklendi.');
   }
   async function start() {

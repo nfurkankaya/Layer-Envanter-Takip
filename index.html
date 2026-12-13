@@ -384,7 +384,7 @@ function render(){
 }
 function gridHtml(list,act){
   return '<div class="sg"><div class="grid3">'+list.map(function(p){var st=num(p.stock);
-    return '<div class="pc" data-a="'+act+'" data-id="'+p.id+'">'+img(p)+'<span class="bd '+(st<=0?'neg':st<=2?'low':'')+'">'+st+'</span><div class="in"><b>'+esc(p.name)+'</b><small>'+fmt(num(p.price))+'</small></div></div>'}).join('')+'</div></div>';
+    return '<div class="pc" data-a="'+act+'" data-id="'+p.id+'">'+img(p)+'<span class="bd '+(st<=0?'neg':st<=2?'low':'')+'">'+(st<=0?'Stokta yok':st)+'</span><div class="in"><b>'+esc(p.name)+'</b><small>'+fmt(num(p.price))+'</small></div></div>'}).join('')+'</div></div>';
 }
 function vFil(){
   var tot=S.fil.reduce(function(a,f){return a+num(f.left)},0),val=S.fil.reduce(function(a,f){return a+num(f.left)/1000*num(f.kg)},0);
@@ -427,7 +427,7 @@ function drawSheet(){
     h+='<h2>Alış maliyeti</h2><div class="g2"><div><label>Maliyet türü</label><select data-f="mode"><option value="unit"'+(d.mode==='unit'?' selected':'')+'>Birim maliyet</option><option value="bulk"'+(d.mode==='bulk'?' selected':'')+'>Toplu maliyet</option></select></div>'+
      (d.mode==='bulk'?F('Toplam ödenen (₺)','bulk')+F('Toplam adet','bq'):F('Adet başı maliyet (₺)','alis'))+F('Kargo / ek maliyet (₺/adet)','pack')+'</div>';
   }
-  h+='<h2 style="margin-top:14px">Satış</h2><div class="g2">'+F('Satış fiyatı (KDV dahil ₺)','price')+'<div><label>KDV oranı</label><select data-f="vat">'+opt([[0,'KDV yok / %0'],[1,'%1'],[10,'%10'],[20,'%20']],d.vat)+'</select></div></div>'+
+  h+='<h2 style="margin-top:14px">Satış</h2><div class="g2">'+F('Satış fiyatı (KDV dahil ₺)','price')+'<div><label>KDV oranı</label><select data-f="vat">'+opt([[0,'KDV yok / %0'],[1,'%1'],[10,'%10'],[20,'%20']],d.vat)+'</select></div></div><label>STL / 3MF indirme bağlantısı</label><input type="url" data-f="modelUrl" value="'+esc(d.modelUrl||'')+'" placeholder="https://…">'+
    '<h2>Ek malzemeler</h2>'+(d.extras||[]).map(function(e,i){return '<div class="ex"><input placeholder="Malzeme adı" data-x="name" data-i="'+i+'" value="'+esc(e.name)+'"><input type="number" step="any" placeholder="₺" data-x="cost" data-i="'+i+'" value="'+esc(e.cost)+'"><button class="sm dan" data-a="rmx" data-i="'+i+'">Sil</button></div>'}).join('')+
    '<button class="sm" data-a="addx">+ Ek malzeme</button><div class="calc" id="calc">'+calcHtml()+'</div>'+(isNew?'':'<div style="margin-top:18px"><button class="dan" data-a="del">Ürünü sil</button></div>')+'</div></div>';
   $('sheet').innerHTML=h;
@@ -575,7 +575,7 @@ function drawSheet(){
   }else{
     h+='<h2>Alış maliyeti</h2><div class="g2"><div><label>Maliyet türü</label><select data-f="mode"><option value="unit"'+(d.mode==='unit'?' selected':'')+'>Birim maliyet</option><option value="bulk"'+(d.mode==='bulk'?' selected':'')+'>Toplu maliyet</option></select></div>'+(d.mode==='bulk'?F('Toplam ödenen (₺)','bulk')+F('Toplam adet','bq'):F('Adet başı maliyet (₺)','alis'))+F('Kargo / ek maliyet (₺/adet)','pack')+'</div>';
   }
-  h+='<h2 style="margin-top:14px">Satış</h2><div class="g2">'+F('Satış fiyatı (KDV dahil ₺)','price')+'<div><label>KDV oranı</label><select data-f="vat">'+opt([[0,'KDV yok / %0'],[1,'%1'],[10,'%10'],[20,'%20']],d.vat)+'</select></div></div>'+
+  h+='<h2 style="margin-top:14px">Satış</h2><div class="g2">'+F('Satış fiyatı (KDV dahil ₺)','price')+'<div><label>KDV oranı</label><select data-f="vat">'+opt([[0,'KDV yok / %0'],[1,'%1'],[10,'%10'],[20,'%20']],d.vat)+'</select></div></div><label>STL / 3MF indirme bağlantısı</label><input type="url" data-f="modelUrl" value="'+esc(d.modelUrl||'')+'" placeholder="https://…">'+
    '<h2>Ek malzemeler</h2>'+(d.extras||[]).map(function(e,i){return '<div class="ex"><input placeholder="Malzeme adı" data-x="name" data-i="'+i+'" value="'+esc(e.name)+'"><input type="number" step="any" placeholder="₺" data-x="cost" data-i="'+i+'" value="'+esc(e.cost)+'"><button class="sm dan" data-a="rmx" data-i="'+i+'">Sil</button></div>'}).join('')+
    '<button class="sm" data-a="addx">+ Ek malzeme</button><div class="calc" id="calc">'+calcHtml()+'</div>'+(isNew?'':'<div style="margin-top:18px"><button class="dan" data-a="del">Ürünü sil</button></div>')+'</div></div>';
   $('sheet').innerHTML=h;
@@ -721,6 +721,11 @@ render();
   document.addEventListener('click',function(ev){if(ev.target.closest('[data-bkp]'))window.jsonYedekIndir()});
 })();
 </script>
+<style>
+.feature-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:14px 0}.feature-grid .stat{margin:0;min-height:105px;display:flex;flex-direction:column;gap:7px}.feature-grid .stat b{font-size:22px}.feature-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:4px 0 10px}.feature-head h2{margin:0}.spool-row,.production-card,.order-card,.printer-card{padding:12px 0;border-bottom:1px solid var(--line)}.spool-row:last-child,.production-card:last-child,.order-card:last-child,.printer-card:last-child{border:0}.spool-row small,.production-card small,.order-card small,.printer-card small{display:block;color:var(--mut);margin-top:5px}.production-card>b{display:block;text-align:center;font-size:19px;font-weight:700}.production-card .qty{display:block;text-align:center;font-size:16px;font-weight:650;margin:3px 0}.production-card a{display:inline-block;margin-top:8px}.stock-meter{height:6px;border-radius:9px;background:var(--soft);margin:7px 0;overflow:hidden}.stock-meter span{display:block;height:100%;background:var(--acc);border-radius:9px}.warn{padding:7px 10px;color:#a65d0a;background:#fff1d7;border-radius:9px;font-size:12px}.feature-modal-back{position:fixed;inset:0;background:#14203566;z-index:40;display:grid;place-items:center;padding:18px}.feature-modal{background:var(--card);color:var(--ink);border-radius:18px;padding:18px;max-width:520px;width:100%;max-height:90vh;overflow:auto}.feature-modal label{display:block;margin:9px 0}.feature-modal input,.feature-modal select{width:100%;margin-top:4px}.feature-modal .row{justify-content:flex-end;margin-top:12px}
+@media(max-width:760px){.feature-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.feature-grid .stat{padding:12px}.feature-grid .stat b{font-size:18px}}
+</style>
+<script src="features.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-config.js"></script>
 <script src="cloud.js"></script>

@@ -1,5 +1,15 @@
 # Layer Envanter Takip
 
+## Atölye modülleri
+
+Ana panelde günlük, haftalık ve aylık satışlardan, stoktan, filament uyarılarından ve tahsilatlardan canlı özetler görünür. Ek modüller üretim kayıtları, filament makara/dara takibi, müşteriler ve siparişler, işletme özeti, yazıcı çalışma ve bakım kayıtlarıdır. Yeni alanlar mevcut bulut kaydına eklenir; önceki ürün, sepet ve irsaliye kayıtları olduğu gibi bırakılır.
+
+Filament kataloğu marka ve malzeme kombinasyonlarından oluşur; elle yeni marka/malzeme de girilebilir. Üretim tamamlandığında iyi adet ürün stokuna eklenir, girilen filament gramajı seçilen makaradan düşer ve başarısız baskı maliyeti üretim kaydına yazılır.
+
+Yedekler Uygulama Hakkında/İşletme alanlarından indirilebilir; günlük oturumda bir otomatik JSON anlık kopya tutulur (son 20). Geri yükleme var olan ortak verinin üzerine yazar ve kullanıcı onayı ister.
+
+Bambu Studio için model dosyası bağlantıları eklenebilir. Dilimleme komut satırıyla yapılabilir; web sayfasından yazıcıya canlı erişim için kullanıcı bilgisayarında çalışan yerel bir köprü gerekir.
+
 Canlı uygulama: https://nfurkankaya.github.io/Layer-Envanter-Takip/
 
 ## Giriş ve kullanım
