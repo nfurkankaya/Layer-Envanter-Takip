@@ -8,7 +8,7 @@
   var lastPassword = '';
   var db = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_PUBLISHABLE_KEY,
     {auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,storage:window.localStorage}});
-  var revision = 0, member = false, userId = null, pending = null, inFlight = null, busy = false, blocked = false, timer;
+  var revision = 0, member = false, userId = null, pending = null, inFlight = null, busy = false, blocked = false, timer, realtimeChannel = null, realtimeReady = false;
   var $ = function (id) { return document.getElementById(id); };
   function gate(title, html) {
     document.body.classList.remove('cloud-ready');
@@ -34,6 +34,23 @@
     if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
     if (value && typeof value === 'object') return '{' + Object.keys(value).sort().map(function (key) { return JSON.stringify(key) + ':' + canonical(value[key]); }).join(',') + '}';
     return JSON.stringify(value);
+  }
+  async function refreshRemote() {
+    if (!member || !realtimeReady) return;
+    var result = await db.from('app_state').select('payload,revision').eq('id',1).single();
+    if (result.error) { say('Bulut verisi yenilenemedi: ' + result.error.message, true); return; }
+    var row = result.data;
+    if (!row || Number(row.revision) <= revision) return;
+    if (busy || pending || blocked) {
+      blocked = true; pending = null; clearTimeout(timer); preserveLocal();
+      say('Başka cihaz veriyi değiştirdi. Yerel değişiklik korundu; kayıt çakışmasını önlemek için sayfayı yenile.', true);
+      toast('Başka cihazda değişiklik var. Yenileyip son veriyi al.'); return;
+    }
+    revision = Number(row.revision); S = row.payload;
+    if (window.normalizeAppData) window.normalizeAppData();
+    localStorage.setItem(KEY, JSON.stringify(S));
+    if (window.render) window.render();
+    toast('Başka cihazdaki değişiklik geldi.');
   }
   function queue(force) {
     if (!member || blocked) return;
@@ -79,7 +96,8 @@
     return true;
   };
   function startRealtime() {
-    db.channel('shared-app-state')
+    if (realtimeChannel) return;
+    realtimeChannel = db.channel('shared-app-state')
       .on('postgres_changes',{event:'UPDATE',schema:'public',table:'app_state',filter:'id=eq.1'},function (event) {
         var row = event.new;
         if (!row || Number(row.revision) <= revision) return;
@@ -100,7 +118,19 @@
         localStorage.setItem(KEY, JSON.stringify(S));
         render();
         say('Diğer cihazdaki değişiklik geldi.');
-      }).subscribe();
+      }).subscribe(function (status, error) {
+        if (status === 'SUBSCRIBED') {
+          var wasReady = realtimeReady;
+          realtimeReady = true;
+          say('Canlı eşitleme bağlı.');
+          if (wasReady) toast('Canlı eşitleme yeniden bağlandı.');
+          refreshRemote();
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          realtimeReady = false;
+          say('Canlı eşitleme bağlantısı yenileniyor. ' + (error && error.message || ''), true);
+          toast('Canlı eşitleme bağlantısı kesildi; yeniden bağlanıyor.');
+        }
+      });
   }
   async function workspace(session) {
     var membership = await db.from('workspace_members').select('display_name').eq('user_id',session.user.id).maybeSingle();
@@ -166,12 +196,13 @@
     };
   }
   db.auth.onAuthStateChange(function (event) {
-    if (event === 'SIGNED_OUT') { member = false; userId = null; start().catch(function () {}); }
+    if (event === 'SIGNED_OUT') { realtimeReady = false; if (realtimeChannel) db.removeChannel(realtimeChannel); realtimeChannel = null; member = false; userId = null; start().catch(function () {}); }
   });
   document.addEventListener('click',function (event) {
     if (event.target.closest('[data-cloud-signout]')) db.auth.signOut();
   });
-  window.addEventListener('online',function () { if (pending && !blocked) flush(); });
+  window.addEventListener('online',function () { if (pending && !blocked) flush(); if (member) { if (!realtimeChannel || !realtimeReady) { if (realtimeChannel) db.removeChannel(realtimeChannel); realtimeChannel = null; startRealtime(); } else refreshRemote(); } });
+  document.addEventListener('visibilitychange',function () { if (!document.hidden && member) refreshRemote(); });
   document.addEventListener('DOMContentLoaded',function () {
     start().catch(function (error) {
       gate('Bağlantı kurulamadı','<p>İnterneti ve Supabase proje ayarlarını kontrol et.</p>');
