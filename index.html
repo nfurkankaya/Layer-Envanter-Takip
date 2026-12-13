@@ -120,12 +120,72 @@ button:active{transform:scale(.98)}
 .about-dot svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .bkp-card{border-style:dashed}
 @media(max-width:380px){.app{padding:0 11px}.nav button{font-size:9px}.nav button svg{width:20px;height:20px}.about-seg button{font-size:12px}}
+:root{--side-offset:244px;--cw:calc((min(760px,100vw - var(--side-offset) - 40px) - 42px)/3);--rh:calc(var(--cw) + 46px)}
+body{padding-bottom:24px}
+.sidebar{position:fixed;inset:0 auto 0 0;width:var(--side-offset);z-index:19;display:flex;flex-direction:column;gap:8px;padding:calc(15px + env(safe-area-inset-top,0px)) 12px calc(14px + env(safe-area-inset-bottom,0px));overflow:hidden;background:var(--card);border-right:1px solid var(--line);box-shadow:5px 0 24px rgba(39,52,77,.045);transition:width .2s}
+.sidebar-brand{display:flex;align-items:center;gap:10px;padding:4px 8px 13px;border-bottom:1px solid var(--line);flex:none}
+.brand-mark{width:36px;height:36px;display:grid;place-items:center;border-radius:12px;background:var(--soft);color:var(--acc);font-weight:650;font-size:19px}
+.brand-name{font-weight:600;font-size:13px;letter-spacing:-.02em}.brand-name small{display:block;color:var(--mut);font-size:11px;font-weight:450;letter-spacing:0}
+.sidebar-toggle{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;background:transparent;font-size:17px;padding:10px 12px;color:var(--mut)}
+.sidebar-toggle span{font-size:13px;font-weight:550}
+.side-nav{display:flex;flex-direction:column;gap:4px;overflow:auto;flex:none}
+.side-nav button{display:flex;align-items:center;justify-content:flex-start;gap:12px;width:100%;border:0;background:transparent;text-align:left;border-radius:12px;padding:10px 12px;color:var(--mut);font-size:13px;font-weight:550}
+.side-nav button i{display:flex;align-items:center;justify-content:center;width:22px;height:22px;font-style:normal;flex:none}
+.side-nav button svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.side-nav button.on{background:var(--soft);color:var(--acc);font-weight:600}
+.sidebar-categories{min-height:0;flex:1;overflow:auto;border-top:1px solid var(--line);padding-top:12px}
+.sidebar-heading{padding:0 10px 7px;color:var(--mut);font-size:10px;font-weight:650;text-transform:uppercase;letter-spacing:.09em}
+.category-option{display:flex;align-items:center;gap:9px;width:100%;border:0;background:transparent;text-align:left;padding:8px 10px;border-radius:10px;color:var(--mut);font-size:12px}
+.category-option::before{content:"";width:7px;height:7px;flex:none;border-radius:50%;background:var(--line)}
+.category-option:nth-of-type(3n)::before{background:#92a2dd}.category-option:nth-of-type(3n + 1)::before{background:#8dc8b5}.category-option:nth-of-type(3n + 2)::before{background:#e6bd88}
+.category-option span:last-child{margin-left:auto;color:var(--mut);font-size:11px}
+.category-option.on{background:var(--soft);color:var(--acc);font-weight:600}
+.sidebar-bottom{margin-top:auto;padding-top:8px;border-top:1px solid var(--line);flex:none}
+.sidebar-bottom button{display:flex;align-items:center;gap:11px;width:100%;border:0;background:transparent;text-align:left;padding:10px 12px;color:var(--bad);font-size:13px;font-weight:550}
+.sidebar-bottom button svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.app{max-width:760px;width:calc(100vw - var(--side-offset) - 40px);margin:0 0 0 calc(var(--side-offset) + max(0px,(100vw - var(--side-offset) - 760px)/2));padding:0 14px}
+.top{display:flex;flex-direction:column;align-items:stretch;padding-top:18px}
+.top h1{text-align:center;margin:0 0 12px}
+.top input{max-width:100%}
+.row>button[data-a="cbar"] svg{width:17px;height:17px}
+body:not(.cloud-ready) .app,body:not(.cloud-ready) .sidebar{visibility:hidden}
+@media(max-width:759px){
+  :root{--side-offset:62px;--cw:calc((100vw - var(--side-offset) - 62px)/3);--rh:calc(var(--cw) + 43px)}
+  .sidebar{width:62px;padding-left:6px;padding-right:6px;gap:5px}
+  .sidebar-brand{justify-content:center;padding:3px 0 10px}.brand-mark{width:36px;height:36px}.brand-name,.sidebar-heading,.sidebar-categories{display:none}
+  .sidebar-toggle{justify-content:center;padding:11px 3px;font-size:19px}.sidebar-toggle span,.side-nav button span,.sidebar-bottom button span{display:none}
+  .side-nav{gap:5px}.side-nav button{justify-content:center;padding:10px 3px;border-radius:13px}.side-nav button i{width:24px;height:24px}.side-nav button svg{width:21px;height:21px}
+  .sidebar-bottom{padding-top:7px}.sidebar-bottom button{justify-content:center;padding:10px 3px}.sidebar-bottom button svg{width:20px;height:20px}
+  .app{width:auto;max-width:none;margin:0 12px 0 calc(var(--side-offset) + 8px);padding:0 10px}
+  body.sidebar-open::after{content:"";position:fixed;inset:0 0 0 var(--side-offset);background:rgba(24,32,46,.2);z-index:18}
+  body.sidebar-open .sidebar{width:244px;box-shadow:12px 0 36px rgba(24,32,46,.2)}
+  body.sidebar-open .brand-name,body.sidebar-open .sidebar-heading,body.sidebar-open .sidebar-categories,body.sidebar-open .sidebar-toggle span,body.sidebar-open .side-nav button span,body.sidebar-open .sidebar-bottom button span{display:block}
+  body.sidebar-open .sidebar-brand{justify-content:flex-start;padding:4px 8px 13px}
+  body.sidebar-open .sidebar-toggle{justify-content:flex-start;padding:10px 12px}
+  body.sidebar-open .side-nav button,body.sidebar-open .sidebar-bottom button{justify-content:flex-start;padding:10px 12px}
+  .top{padding-top:13px}.top h1{font-size:19px}
+}
+@media(max-width:380px){:root{--cw:calc((100vw - var(--side-offset) - 54px)/3)}.app{margin-right:7px;padding:0 8px}}
+@media(min-width:760px){
+  body.sidebar-collapsed{--side-offset:62px}
+  body.sidebar-collapsed .sidebar{padding-left:6px;padding-right:6px}
+  body.sidebar-collapsed .brand-name,body.sidebar-collapsed .sidebar-heading,body.sidebar-collapsed .sidebar-categories,body.sidebar-collapsed .sidebar-toggle span,body.sidebar-collapsed .side-nav button span,body.sidebar-collapsed .sidebar-bottom button span{display:none}
+  body.sidebar-collapsed .sidebar-brand{justify-content:center;padding:3px 0 10px}
+  body.sidebar-collapsed .sidebar-toggle,body.sidebar-collapsed .side-nav button,body.sidebar-collapsed .sidebar-bottom button{justify-content:center;padding:10px 3px}
+}
+.sidebar-toggle svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
 </style>
 </head>
 <body>
 <div id="cloud-gate" role="dialog" aria-modal="true"></div>
-<div class="app"><div class="top" id="top"></div><div id="view"></div></div>
-<div class="nav"><div id="nav"></div></div>
+<aside class="sidebar" id="sidebar" aria-label="Ana menü">
+  <div class="sidebar-brand"><span class="brand-mark">L</span><span class="brand-name">Layer Studio<small>Envanter Takip</small></span></div>
+  <button class="sidebar-toggle" data-a="sideToggle" aria-expanded="false" aria-label="Kategorileri aç veya kapat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Kategoriler</span></button>
+  <nav id="nav" class="side-nav" aria-label="Bölümler"></nav>
+  <section class="sidebar-categories"><div class="sidebar-heading">Ürün kategorileri</div><div id="side-categories"></div></section>
+  <div id="sidebar-bottom" class="sidebar-bottom"></div>
+</aside>
+<main class="app"><div class="top" id="top"></div><div id="view"></div></main>
 <div id="sheet"></div>
 <script>
 var S={products:[],invoices:[],cart:[],seq:1,set:{kwh:3.25,printers:[{id:'pr0',name:'Genel FDM yazıcı',watt:120,price:0,life:3000}]}},tab='prod',draft=null,isNew=false,custName='',q='';
@@ -420,6 +480,7 @@ function iconSvg(name){
     invoice:'<path d="M7 3.5h7l4 4V21l-3-1.8L12 21l-3-1.8L6 21V4.5a1 1 0 0 1 1-1Z"/><path d="M14 3.8V8h4M9 12h6M9 15.5h6"/>',
     spool:'<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3"/><path d="M4 8h5M15 16h5M8 18l2-3M16 6l-2 3"/>',
     printer:'<path d="M7 8V3.5h10V8M6 17H4.5A1.5 1.5 0 0 1 3 15.5v-6A1.5 1.5 0 0 1 4.5 8h15A1.5 1.5 0 0 1 21 9.5v6a1.5 1.5 0 0 1-1.5 1.5H18"/><path d="M7 14h10v6.5H7zM17.5 11h.01"/>',
+    logout:'<path d="M10 17l5-5-5-5M15 12H3"/><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/>',
     chart:'<path d="M4 19.5h16M6.5 16v-5M12 16V5M17.5 16v-8"/>',
     filter:'<path d="M4 6h16M7 12h10m-7 6h4"/><circle cx="9" cy="6" r="1.5"/><circle cx="14" cy="12" r="1.5"/>',
     cloud:'<path d="M7.5 18.5h9a4 4 0 0 0 .4-8 5.5 5.5 0 0 0-10.6-1.2 4.6 4.6 0 0 0 1.2 9.2Z"/><path d="m9 14 2 2 4-4"/>',
@@ -433,18 +494,18 @@ function render(){
   var T={prod:'Ürünlerim',sell:'Sepetler',irs:'İrsaliyeler',fil:'Filament stoğu',prn:'Yazıcılar',sum:'Özet'};
   $('top').innerHTML='<h1>'+T[tab]+'</h1>'+(tab==='prod'?'<input id="srch" type="search" placeholder="Ürün ara" value="'+esc(q)+'">':'');
   var pn=pendN();
-  $('nav').innerHTML=[['prod','products','Ürünler'],['sell','cart','Sepet'+(pn?' ('+pn+')':'')],['irs','invoice','İrsaliye'],['fil','spool','Filament'],['prn','printer','Yazıcı'],['sum','chart','Özet']].map(function(x){return '<button data-a="tab" data-v="'+x[0]+'" class="'+(tab===x[0]?'on':'')+'"><i>'+iconSvg(x[1])+'</i>'+x[2]+'</button>'}).join('');
+  $('nav').innerHTML=[['prod','products','Ürünler'],['sell','cart','Sepet'+(pn?' ('+pn+')':'')],['irs','invoice','İrsaliyeler'],['fil','spool','Filament'],['prn','printer','Yazıcılar'],['sum','chart','Özet']].map(function(x){return '<button data-a="tab" data-v="'+x[0]+'" class="'+(tab===x[0]?'on':'')+'"><i>'+iconSvg(x[1])+'</i><span>'+x[2]+'</span></button>'}).join('');
+  var cats=['all'].concat(CATS);if(S.products.some(function(p){return !p.cat}))cats.push('Kategorisiz');
+  $('side-categories').innerHTML=cats.map(function(c){var count=S.products.filter(function(p){return c==='all'||(c==='Kategorisiz'?!p.cat:pcat(p)===c)}).length;return '<button class="category-option '+(cf===c?'on':'')+'" data-a="cpick" data-v="'+esc(c)+'"><span>'+(c==='all'?'Tümü':esc(c))+'</span><span>'+count+'</span></button>'}).join('');
+  $('sidebar-bottom').innerHTML='<button data-cloud-signout title="Çıkış yap">'+iconSvg('logout')+'<span>Çıkış yap</span></button>';
   var V={prod:vProd,sell:vSell,irs:vIrs,fil:vFil,prn:vPrn,sum:vSum};
   $('view').innerHTML=V[tab]()+(tab==='prod'?'<button class="pri fab" data-a="new" aria-label="Ürün ekle">+</button>':'');
 }
 function pcat(p){return p.cat||'Kategorisiz'}
 function vProd(){
   var l=S.products.filter(function(p){return p.name.toLowerCase().indexOf(q.toLowerCase())>-1&&(cf==='all'||pcat(p)===cf)});
-  var cn=function(c){return S.products.filter(function(p){return c==='all'||pcat(p)===c}).length};
-  var cl=['all'].concat(CATS);if(S.products.some(function(p){return !p.cat}))cl.push('Kategorisiz');
-  var side=cbar?'<div class="side">'+cl.map(function(c){return '<button data-a="cpick" data-v="'+c+'" class="'+(cf===c?'on':'')+'"><span>'+(c==='all'?'Tümü':c)+'</span><span>'+cn(c)+'</span></button>'}).join('')+'</div>':'';
-  var bar='<div class="row sp" style="margin-top:6px"><button class="sm" data-a="cbar">'+(cbar?'✕':iconSvg('filter'))+' Kategoriler</button><small style="color:var(--mut)">'+(cf==='all'?'Tümü':cf)+' · '+l.length+' ürün</small></div>';
-  return '<div style="position:relative">'+bar+side+(!S.products.length?'<div class="empty">Henüz ürün yok.<br>Sağ alttaki + ile ilk ürününü ekle.</div>':l.length?gridHtml(l,'edit'):'<div class="empty">Bu kategoride ürün yok.</div>')+'</div>';
+  var bar='<div class="row sp" style="margin-top:6px"><button class="sm" data-a="sideToggle">'+iconSvg('filter')+' Kategoriler</button><small style="color:var(--mut)">'+(cf==='all'?'Tümü':esc(cf))+' · '+l.length+' ürün</small></div>';
+  return '<div>'+bar+(!S.products.length?'<div class="empty">Henüz ürün yok.<br>Sağ alttaki + ile ilk ürününü ekle.</div>':l.length?gridHtml(l,'edit'):'<div class="empty">Bu kategoride ürün yok.</div>')+'</div>';
 }
 /* ---- sepetler ---- */
 function bTot(b){var t=0,p=0;b.lines.forEach(function(l){var x=byId(l.id);if(!x)return;t+=l.qty*num(l.price);p+=l.qty*(net(x,l.price)-cost(x))});return [t,p]}
@@ -571,8 +632,9 @@ function vAbout(){
 /* ---- olaylar ---- */
 document.addEventListener('click',function(ev){
   var t=ev.target.closest('[data-a]');if(!t)return;var a=t.dataset.a,i=+t.dataset.i,id=t.dataset.id,b=bk;
-  if(a==='cbar'){cbar=!cbar;render()}
-  else if(a==='cpick'){cf=t.dataset.v;cbar=false;render()}
+  if(a==='sideToggle'){var wide=window.matchMedia('(min-width: 760px)').matches;document.body.classList.toggle(wide?'sidebar-collapsed':'sidebar-open');var open=wide?!document.body.classList.contains('sidebar-collapsed'):document.body.classList.contains('sidebar-open');var toggle=document.querySelector('.sidebar-toggle');if(toggle)toggle.setAttribute('aria-expanded',String(open))}
+  else if(a==='cpick'){cf=t.dataset.v;tab='prod';document.body.classList.remove('sidebar-open');render()}
+  else if(a==='tab'){tab=t.dataset.v;document.body.classList.remove('sidebar-open');render();window.scrollTo(0,0)}
   else if(a==='ctab'){ctab=t.dataset.v;render()}
   else if(a==='sumPane'){sumPane=t.dataset.v;render()}
   else if(a==='bnew'){bk={id:uid(),cust:'',lines:[],status:'pend'};S.baskets.push(bk);save();drawB()}
@@ -591,6 +653,9 @@ document.addEventListener('click',function(ev){
   else if(a==='popen'){openPr=openPr===id?null:id;render()}
   else if(a==='addcat2'){var c=CAT[+$('cat').value],np={id:uid(),name:c[0],watt:c[1],nozzle:c[2],ntype:c[3],price:0,life:3000};S.set.printers.push(np);save();ptab='mine';openPr=np.id;render();toast('Yazıcı eklendi, fiyatını gir')}
   else if(a==='addman'){var nm=$('pn').value.trim();if(!nm){toast('Yazıcı adı gir');return}var np2={id:uid(),name:nm,watt:num($('pw').value),nozzle:num($('pz').value)||0.4,ntype:$('pt').value,price:num($('pp').value),life:num($('pl').value)||3000};S.set.printers.push(np2);save();ptab='mine';openPr=np2.id;render();toast('Yazıcı eklendi')}
+});
+document.addEventListener('click',function(ev){
+  if(document.body.classList.contains('sidebar-open')&&!ev.target.closest('.sidebar')&&!ev.target.closest('[data-a="sideToggle"]'))document.body.classList.remove('sidebar-open');
 });
 document.addEventListener('input',function(ev){
   var t=ev.target;

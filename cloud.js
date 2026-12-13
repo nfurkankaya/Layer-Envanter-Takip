@@ -4,17 +4,11 @@
   var LOGIN_NAME = 'layerstudiosivas';
   var LOGIN_EMAIL = 'layerstudiosivas@layerstudiosivas.invalid';
   var remember = true;
-  var storage = {
-    getItem: function (key) { return localStorage.getItem(key) || sessionStorage.getItem(key); },
-    setItem: function (key, value) {
-      var target = remember ? localStorage : sessionStorage;
-      var other = remember ? sessionStorage : localStorage;
-      target.setItem(key, value); other.removeItem(key);
-    },
-    removeItem: function (key) { localStorage.removeItem(key); sessionStorage.removeItem(key); }
-  };
+  try { remember = localStorage.getItem('layer-login-remember') !== '0'; } catch (_) {}
+  var lastPassword = '';
+  try { localStorage.removeItem('sb-qkvegcliggsqoyhziclu-auth-token'); sessionStorage.removeItem('sb-qkvegcliggsqoyhziclu-auth-token'); } catch (_) {}
   var db = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_PUBLISHABLE_KEY,
-    {auth:{storage:storage,persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+    {auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false}});
   var revision = 0, member = false, userId = null, pending = null, busy = false, blocked = false, timer;
   var $ = function (id) { return document.getElementById(id); };
   function gate(title, html) {
@@ -119,31 +113,41 @@
       S = result.data.payload || emptyState();
     }
     localStorage.setItem(KEY,JSON.stringify(S));
+    document.body.classList.remove('sidebar-open');
+    tab = 'prod';
+    if (typeof sumPane !== 'undefined') sumPane = 'summary';
+    if (typeof cf !== 'undefined') cf = 'all';
+    if (typeof q !== 'undefined') q = '';
     ready(); render(); startRealtime();
     if (revision === 0 && local) toast('Boş ortak alan açıldı; bu cihazdaki eski kayıt ayrı yedeklendi.');
   }
   async function start() {
     gate('Atölye hesabıyla giriş yap',
-      '<form id="cloud-login"><label class="cloud-label" for="cloud-username">Kullanıcı adı</label><input id="cloud-username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>'+
-      '<label class="cloud-label" for="cloud-password">Şifre</label><input id="cloud-password" type="password" autocomplete="current-password" required>'+
-      '<label class="cloud-check"><input id="cloud-remember" type="checkbox" checked> Bu cihazda oturumu açık tut</label><button class="cloud-primary" type="submit">Giriş yap</button></form>');
+      '<form id="cloud-login" autocomplete="on"><label class="cloud-label" for="cloud-username">Kullanıcı adı</label><input id="cloud-username" name="username" type="text" value="'+LOGIN_NAME+'" autocomplete="username" autocapitalize="none" spellcheck="false" required>'+
+      '<label class="cloud-label" for="cloud-password">Şifre</label><input id="cloud-password" name="password" type="password" value="'+esc(lastPassword)+'" autocomplete="current-password" required>'+
+      '<label class="cloud-check"><input id="cloud-remember" type="checkbox" '+(remember?'checked':'')+'> Beni hatırla</label><small class="cloud-note">Oturumu otomatik açmaz. Kullanıcı adını hatırlar; şifre için telefonunun veya tarayıcının şifre yöneticisini kullan.</small><button class="cloud-primary" type="submit">Giriş yap</button></form>');
     var session = await db.auth.getSession();
     if (session.error) throw session.error;
     if (session.data.session) return workspace(session.data.session);
     $('cloud-login').onsubmit = async function (event) {
       event.preventDefault();
       remember = $('cloud-remember').checked;
+      try { localStorage.setItem('layer-login-remember',remember?'1':'0'); if (remember) localStorage.setItem('layer-login-name',LOGIN_NAME); else localStorage.removeItem('layer-login-name'); } catch (_) {}
       if ($('cloud-username').value.trim().toLowerCase() !== LOGIN_NAME) {
         say('Kullanıcı adı veya şifre yanlış.',true);
         return;
       }
-      var result = await db.auth.signInWithPassword({email:LOGIN_EMAIL,password:$('cloud-password').value});
+      lastPassword = $('cloud-password').value;
+      var result = await db.auth.signInWithPassword({email:LOGIN_EMAIL,password:lastPassword});
       if (result.error) { say('Kullanıcı adı veya şifre yanlış.',true); return; }
       try { await workspace(result.data.session); } catch (error) { say(error.message || 'Hesap denetlenemedi.',true); }
     };
   }
   db.auth.onAuthStateChange(function (event) {
     if (event === 'SIGNED_OUT') { member = false; userId = null; start().catch(function () {}); }
+  });
+  document.addEventListener('click',function (event) {
+    if (event.target.closest('[data-cloud-signout]')) db.auth.signOut();
   });
   window.addEventListener('online',function () { if (pending && !blocked) flush(); });
   document.addEventListener('DOMContentLoaded',function () {
@@ -152,15 +156,4 @@
       say(error.message || 'Supabase bağlantı hatası.',true);
     });
   });
-  var originalRender = render;
-  render = function () {
-    originalRender.apply(this, arguments);
-    var top = $('top');
-    if (member && top && !top.querySelector('[data-cloud-signout]')) {
-      var button = document.createElement('button');
-      button.className = 'sm'; button.textContent = 'Çıkış'; button.setAttribute('data-cloud-signout','1');
-      button.onclick = function () { db.auth.signOut(); };
-      top.appendChild(button);
-    }
-  };
 }());
