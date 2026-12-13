@@ -8,7 +8,7 @@
   var lastPassword = '';
   var db = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_PUBLISHABLE_KEY,
     {auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,storage:window.localStorage}});
-  var revision = 0, member = false, userId = null, pending = null, busy = false, blocked = false, timer;
+  var revision = 0, member = false, userId = null, pending = null, inFlight = null, busy = false, blocked = false, timer;
   var $ = function (id) { return document.getElementById(id); };
   function gate(title, html) {
     document.body.classList.remove('cloud-ready');
@@ -30,6 +30,11 @@
     if (!value) return;
     try { localStorage.setItem(BACKUP, value); } catch (_) {}
   }
+  function canonical(value) {
+    if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
+    if (value && typeof value === 'object') return '{' + Object.keys(value).sort().map(function (key) { return JSON.stringify(key) + ':' + canonical(value[key]); }).join(',') + '}';
+    return JSON.stringify(value);
+  }
   function queue(force) {
     if (!member || blocked) return;
     pending = JSON.parse(JSON.stringify(S));
@@ -41,8 +46,10 @@
     busy = true;
     var snapshot = pending;
     pending = null;
+    inFlight = snapshot;
     var result = await db.rpc('save_app_state', {p_payload:snapshot,p_expected_revision:revision});
     busy = false;
+    inFlight = null;
     if (result.error) {
       if (result.error.code === '40001') {
         blocked = true; pending = null;
@@ -75,7 +82,13 @@
     db.channel('shared-app-state')
       .on('postgres_changes',{event:'UPDATE',schema:'public',table:'app_state',filter:'id=eq.1'},function (event) {
         var row = event.new;
-        if (!row || Number(row.revision) <= revision || row.updated_by === userId) return;
+        if (!row || Number(row.revision) <= revision) return;
+        // The same login can be open on multiple devices. Ignore only this device's own
+        // in-flight echo; other revisions from the same user must reach every device.
+        if (busy && inFlight && canonical(row.payload) === canonical(inFlight)) {
+          revision = Number(row.revision);
+          return;
+        }
         if (busy || pending || blocked) {
           blocked = true; pending = null; clearTimeout(timer);
           preserveLocal();
