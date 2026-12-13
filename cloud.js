@@ -1,0 +1,160 @@
+(function () {
+  'use strict';
+  var KEY = 'atolye-v1', BACKUP = 'atolye-v1-before-cloud';
+  var remember = true;
+  var storage = {
+    getItem: function (key) { return localStorage.getItem(key) || sessionStorage.getItem(key); },
+    setItem: function (key, value) {
+      var target = remember ? localStorage : sessionStorage;
+      var other = remember ? sessionStorage : localStorage;
+      target.setItem(key, value); other.removeItem(key);
+    },
+    removeItem: function (key) { localStorage.removeItem(key); sessionStorage.removeItem(key); }
+  };
+  var db = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_PUBLISHABLE_KEY,
+    {auth:{storage:storage,persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+  var revision = 0, member = false, userId = null, pending = null, busy = false, blocked = false, timer;
+  var $ = function (id) { return document.getElementById(id); };
+  function gate(title, html) {
+    document.body.classList.remove('cloud-ready');
+    var root = $('cloud-gate');
+    root.hidden = false;
+    root.innerHTML = '<section class="cloud-card"><h1>' + title + '</h1>' + html + '<p id="cloud-message" role="status"></p></section>';
+  }
+  function say(text, error) {
+    var node = $('cloud-message');
+    if (node) { node.textContent = text || ''; node.className = error ? 'cloud-error' : 'cloud-note'; }
+  }
+  function ready() { $('cloud-gate').hidden = true; document.body.classList.add('cloud-ready'); }
+  function emptyState() {
+    return {products:[],invoices:[],baskets:[],fil:[],cart:[],seq:1,set:{kwh:3.25,printers:[{id:'pr0',name:'Genel FDM yazıcı',watt:120,price:0,life:3000}]}};
+  }
+  function readLocal() { try { return localStorage.getItem(KEY); } catch (_) { return null; } }
+  function preserveLocal() {
+    var value = readLocal();
+    if (!value) return;
+    try { localStorage.setItem(BACKUP, value); } catch (_) {}
+  }
+  function queue(force) {
+    if (!member || blocked) return;
+    pending = JSON.parse(JSON.stringify(S));
+    clearTimeout(timer);
+    timer = setTimeout(flush, force ? 0 : 450);
+  }
+  async function flush() {
+    if (!member || blocked || busy || !pending) return;
+    busy = true;
+    var snapshot = pending;
+    pending = null;
+    var result = await db.rpc('save_app_state', {p_payload:snapshot,p_expected_revision:revision});
+    busy = false;
+    if (result.error) {
+      if (result.error.code === '40001') {
+        blocked = true; pending = null;
+        preserveLocal();
+        say('Başka bir cihaz önce kayıt yaptı. Bu cihazdaki değişiklik yerel yedekte duruyor; sayfayı yenileyip güncel veriyi al.', true);
+        return;
+      }
+      if (pending) {
+        blocked = true; pending = null;
+        preserveLocal();
+        say('Başka cihazla aynı anda değişiklik oldu. Veri çakışmasını önlemek için buluta yazma durdu. En güncel veriyi yüklemek için sayfayı yenile.', true);
+        return;
+      }
+      pending = snapshot;
+      say('Bağlantı yok veya kayıt gecikti. Bu cihazdaki değişiklik korundu; bağlantı gelince tekrar denenecek.', true);
+      setTimeout(flush, 5000);
+      return;
+    }
+    revision = Number(result.data[0].revision);
+    if (pending) flush();
+    else say('Buluta kaydedildi.');
+  }
+  window.save = function () {
+    try { localStorage.setItem(KEY, JSON.stringify(S)); }
+    catch (_) { toast('Bu cihazın depolama alanı dolu. JSON yedeği al.'); return false; }
+    queue(false);
+    return true;
+  };
+  function startRealtime() {
+    db.channel('shared-app-state')
+      .on('postgres_changes',{event:'UPDATE',schema:'public',table:'app_state',filter:'id=eq.1'},function (event) {
+        var row = event.new;
+        if (!row || Number(row.revision) <= revision || row.updated_by === userId) return;
+        if (busy || pending || blocked) {
+          blocked = true; pending = null; clearTimeout(timer);
+          preserveLocal();
+          say('Başka cihaz veriyi değiştirdi. Sayfayı yenileyip en güncel sürümü al; bu cihazdaki yedek korunuyor.', true);
+          return;
+        }
+        revision = Number(row.revision);
+        S = row.payload;
+        localStorage.setItem(KEY, JSON.stringify(S));
+        render();
+        say('Diğer cihazdaki değişiklik geldi.');
+      }).subscribe();
+  }
+  async function workspace(session) {
+    var membership = await db.from('workspace_members').select('display_name').eq('user_id',session.user.id).maybeSingle();
+    if (membership.error) throw membership.error;
+    if (!membership.data) {
+      gate('Erişim beklemede','<p>Bu hesap ortak atölye alanına eklenmemiş. Yönetici hesabı ekledikten sonra tekrar giriş yap.</p><button id="cloud-out">Çıkış yap</button>');
+      $('cloud-out').onclick = function () { db.auth.signOut(); };
+      return;
+    }
+    member = true;
+    userId = session.user.id;
+    var result = await db.from('app_state').select('payload,revision').eq('id',1).single();
+    if (result.error) throw result.error;
+    revision = Number(result.data.revision);
+    var local = readLocal();
+    if (revision > 0) {
+      var remote = JSON.stringify(result.data.payload);
+      if (local && local !== remote) preserveLocal();
+      S = result.data.payload;
+    } else {
+      if (local) preserveLocal();
+      S = result.data.payload || emptyState();
+    }
+    localStorage.setItem(KEY,JSON.stringify(S));
+    ready(); render(); startRealtime();
+    if (revision === 0 && local) toast('Boş ortak alan açıldı; bu cihazdaki eski kayıt ayrı yedeklendi.');
+  }
+  async function start() {
+    gate('Atölye hesabıyla giriş yap',
+      '<form id="cloud-login"><label class="cloud-label" for="cloud-email">E-posta</label><input id="cloud-email" type="email" autocomplete="username" required>'+
+      '<label class="cloud-label" for="cloud-password">Şifre</label><input id="cloud-password" type="password" autocomplete="current-password" required>'+
+      '<label class="cloud-check"><input id="cloud-remember" type="checkbox" checked> Bu cihazda oturumu açık tut</label><button class="cloud-primary" type="submit">Giriş yap</button></form>');
+    var session = await db.auth.getSession();
+    if (session.error) throw session.error;
+    if (session.data.session) return workspace(session.data.session);
+    $('cloud-login').onsubmit = async function (event) {
+      event.preventDefault();
+      remember = $('cloud-remember').checked;
+      var result = await db.auth.signInWithPassword({email:$('cloud-email').value.trim(),password:$('cloud-password').value});
+      if (result.error) { say('Giriş olmadı. E-posta veya şifreyi kontrol et.',true); return; }
+      try { await workspace(result.data.session); } catch (error) { say(error.message || 'Hesap denetlenemedi.',true); }
+    };
+  }
+  db.auth.onAuthStateChange(function (event) {
+    if (event === 'SIGNED_OUT') { member = false; userId = null; start().catch(function () {}); }
+  });
+  window.addEventListener('online',function () { if (pending && !blocked) flush(); });
+  document.addEventListener('DOMContentLoaded',function () {
+    start().catch(function (error) {
+      gate('Bağlantı kurulamadı','<p>İnterneti ve Supabase proje ayarlarını kontrol et.</p>');
+      say(error.message || 'Supabase bağlantı hatası.',true);
+    });
+  });
+  var originalRender = render;
+  render = function () {
+    originalRender.apply(this, arguments);
+    var top = $('top');
+    if (member && top && !top.querySelector('[data-cloud-signout]')) {
+      var button = document.createElement('button');
+      button.className = 'sm'; button.textContent = 'Çıkış'; button.setAttribute('data-cloud-signout','1');
+      button.onclick = function () { db.auth.signOut(); };
+      top.appendChild(button);
+    }
+  };
+}());
