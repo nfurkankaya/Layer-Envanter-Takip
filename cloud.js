@@ -1,6 +1,8 @@
 (function () {
   'use strict';
   var KEY = 'atolye-v1', BACKUP = 'atolye-v1-before-cloud';
+  var LOGIN_NAME = 'layerstudiosivas';
+  var LOGIN_EMAIL = 'layerstudiosivas@layerstudiosivas.invalid';
   var remember = true;
   var storage = {
     getItem: function (key) { return localStorage.getItem(key) || sessionStorage.getItem(key); },
@@ -122,7 +124,7 @@
   }
   async function start() {
     gate('Atölye hesabıyla giriş yap',
-      '<form id="cloud-login"><label class="cloud-label" for="cloud-email">E-posta</label><input id="cloud-email" type="email" autocomplete="username" required>'+
+      '<form id="cloud-login"><label class="cloud-label" for="cloud-username">Kullanıcı adı</label><input id="cloud-username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>'+
       '<label class="cloud-label" for="cloud-password">Şifre</label><input id="cloud-password" type="password" autocomplete="current-password" required>'+
       '<label class="cloud-check"><input id="cloud-remember" type="checkbox" checked> Bu cihazda oturumu açık tut</label><button class="cloud-primary" type="submit">Giriş yap</button></form>');
     var session = await db.auth.getSession();
@@ -131,8 +133,12 @@
     $('cloud-login').onsubmit = async function (event) {
       event.preventDefault();
       remember = $('cloud-remember').checked;
-      var result = await db.auth.signInWithPassword({email:$('cloud-email').value.trim(),password:$('cloud-password').value});
-      if (result.error) { say('Giriş olmadı. E-posta veya şifreyi kontrol et.',true); return; }
+      if ($('cloud-username').value.trim().toLowerCase() !== LOGIN_NAME) {
+        say('Kullanıcı adı veya şifre yanlış.',true);
+        return;
+      }
+      var result = await db.auth.signInWithPassword({email:LOGIN_EMAIL,password:$('cloud-password').value});
+      if (result.error) { say('Kullanıcı adı veya şifre yanlış.',true); return; }
       try { await workspace(result.data.session); } catch (error) { say(error.message || 'Hesap denetlenemedi.',true); }
     };
   }

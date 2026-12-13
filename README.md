@@ -27,6 +27,6 @@ Supabase CDN ve oturum yönlendirmesi için index.html dosyasını file:// ile a
 
     python -m http.server 8000
 
-Ardından http://localhost:8000 adresine git. Hesaplar Supabase Dashboard > Authentication üzerinden e-posta/şifre ile oluşturulmalı. Üç hesabın e-posta adresi bootstrap_members.sql içindeki örneklerle değiştirildikten sonra SQL Editor'da çalıştırılmalı. Bu işlemden önce hesap şifrelerini veya secret anahtarları paylaşma.
+Ardından http://localhost:8000 adresine git. Uygulama girişi kullanıcı adıyla çalışır; Supabase Auth içinde owner kullanıcısı oluşturduktan sonra bootstrap_members.sql dosyasını Supabase SQL Editor'da bir kez çalıştır.
 
 JSON yedeği yüklemek gerekmez. İlk açılışta ortak alan boştur ve yeni ürünlerle kullanılabilir.
