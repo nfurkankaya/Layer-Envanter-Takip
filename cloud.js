@@ -6,9 +6,8 @@
   var remember = true;
   try { remember = localStorage.getItem('layer-login-remember') !== '0'; } catch (_) {}
   var lastPassword = '';
-  try { localStorage.removeItem('sb-qkvegcliggsqoyhziclu-auth-token'); sessionStorage.removeItem('sb-qkvegcliggsqoyhziclu-auth-token'); } catch (_) {}
   var db = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_PUBLISHABLE_KEY,
-    {auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false}});
+    {auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,storage:window.localStorage}});
   var revision = 0, member = false, userId = null, pending = null, busy = false, blocked = false, timer;
   var $ = function (id) { return document.getElementById(id); };
   function gate(title, html) {
@@ -135,7 +134,7 @@
     gate('Atölye hesabıyla giriş yap',
       '<form id="cloud-login" autocomplete="on"><label class="cloud-label" for="cloud-username">Kullanıcı adı</label><input id="cloud-username" name="username" type="text" value="'+LOGIN_NAME+'" autocomplete="username" autocapitalize="none" spellcheck="false" required>'+
       '<label class="cloud-label" for="cloud-password">Şifre</label><input id="cloud-password" name="password" type="password" value="'+esc(lastPassword)+'" autocomplete="current-password" required>'+
-      '<label class="cloud-check"><input id="cloud-remember" type="checkbox" '+(remember?'checked':'')+'> Beni hatırla</label><small class="cloud-note">Oturumu otomatik açmaz. Kullanıcı adını hatırlar; şifre için telefonunun veya tarayıcının şifre yöneticisini kullan.</small><button class="cloud-primary" type="submit">Giriş yap</button></form>');
+      '<label class="cloud-check"><input id="cloud-remember" type="checkbox" '+(remember?'checked':'')+'> Kullanıcı adımı hatırla</label><small class="cloud-note">Giriş yaptıktan sonra bu cihazda oturum açık kalır; çıkış yaptığında kapanır. Şifren saklanmaz.</small><button class="cloud-primary" type="submit">Giriş yap</button></form>');
     var session = await db.auth.getSession();
     if (session.error) throw session.error;
     if (session.data.session) return workspace(session.data.session);
