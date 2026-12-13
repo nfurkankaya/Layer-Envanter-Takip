@@ -83,6 +83,43 @@ body:not(.cloud-ready) .app,body:not(.cloud-ready) .nav{visibility:hidden}
 .cloud-primary{background:var(--acc);color:var(--acc-ink);border-color:var(--acc);font-weight:600}
 #cloud-message{min-height:1.4em;margin:10px 0 0;font-size:13px}
 .cloud-error{color:var(--bad)!important}.cloud-note{color:var(--mut)}
+/* Soft visual refresh */
+:root{--bg:#f4f6fa;--card:#fff;--ink:#202a38;--mut:#707d8d;--line:#e4e8ef;--acc:#6477c8;--acc-ink:#fff;--ok:#36856a;--bad:#c35f6a;--warn:#b47a30;--soft:#edf0fa;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#171b23;--card:#202632;--ink:#edf0f7;--mut:#a0a9b8;--line:#333c4c;--acc:#a0aaf0;--acc-ink:#171b23;--ok:#70c7a4;--bad:#ed9299;--warn:#e4b86a;--soft:#2b3243;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#171b23;--card:#202632;--ink:#edf0f7;--mut:#a0a9b8;--line:#333c4c;--acc:#a0aaf0;--acc-ink:#171b23;--ok:#70c7a4;--bad:#ed9299;--warn:#e4b86a;--soft:#2b3243;color-scheme:dark}
+body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-weight:450;letter-spacing:.005em}
+h1,h2,b,strong,.nav button.on{font-weight:600;letter-spacing:-.018em}
+h1{font-size:22px;letter-spacing:-.035em}h2{font-size:16px}
+.top{padding:16px 0 10px}
+button{border-radius:13px;transition:background-color .16s,border-color .16s,transform .16s}
+button:active{transform:scale(.98)}
+.pri{font-weight:600;box-shadow:0 4px 12px color-mix(in srgb,var(--acc) 20%,transparent)}
+.box,.stat,.pc,.cloud-card{border-radius:18px;box-shadow:0 5px 20px rgba(39,52,77,.045)}
+.box,.stat{border-color:color-mix(in srgb,var(--line) 75%,transparent)}
+.ph{background-image:linear-gradient(145deg,var(--soft),color-mix(in srgb,var(--acc) 9%,var(--soft)))}
+.nav{background:color-mix(in srgb,var(--card) 94%,transparent);backdrop-filter:blur(18px);border-color:var(--line);box-shadow:0 -5px 24px rgba(39,52,77,.05)}
+.nav button{padding:8px 2px 7px;font-size:10px;font-weight:550;letter-spacing:0}
+.nav button i{height:24px;font-size:0;display:flex;align-items:center;justify-content:center;margin-bottom:3px}
+.nav button svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:.88}
+.nav button.on svg{stroke-width:2.2;opacity:1}
+.nav button.on{background:var(--soft);border-radius:14px;color:var(--acc)}
+.side{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;max-height:65vh;padding:8px;border-radius:16px;box-shadow:0 12px 32px rgba(31,43,63,.14)}
+.side button{min-width:0;border-radius:10px;padding:10px 9px;font-size:12px}
+.side button.on{background:var(--soft)}
+.subm button{border-radius:12px;font-size:13px;font-weight:550}
+.about-hero{background:linear-gradient(140deg,var(--soft),color-mix(in srgb,var(--acc) 9%,var(--card)));border:1px solid var(--line);border-radius:20px;padding:20px;margin:12px 0}
+.about-mark{width:42px;height:42px;border-radius:14px;background:var(--card);color:var(--acc);display:grid;place-items:center;font-size:21px;margin-bottom:12px;box-shadow:0 4px 14px rgba(39,52,77,.07)}
+.about-note{color:var(--mut);font-size:13px;line-height:1.6}
+.about-row{display:flex;gap:12px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line)}.about-row:last-child{border:0}
+.about-dot{width:28px;height:28px;flex:none;border-radius:9px;display:grid;place-items:center;background:var(--soft);color:var(--acc);font-size:14px}
+.about-seg{display:flex;gap:5px;padding:4px;background:var(--soft);border-radius:14px;margin:8px 0 12px}
+.about-seg button{flex:1;border:0;background:transparent;padding:9px 8px;color:var(--mut);font-size:13px;font-weight:550}
+.about-seg button.on{background:var(--card);color:var(--acc);box-shadow:0 2px 8px rgba(39,52,77,.08)}
+.row>button svg,.bkp-card button svg{width:17px;height:17px;vertical-align:-4px;margin-right:5px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.about-mark svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.about-dot svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.bkp-card{border-style:dashed}
+@media(max-width:380px){.app{padding:0 11px}.nav button{font-size:9px}.nav button svg{width:20px;height:20px}.about-seg button{font-size:12px}}
 </style>
 </head>
 <body>
@@ -104,7 +141,7 @@ function parts(p){var o={};if(p.type==='uretim'){var pr=prn(p),h=hrs(p);o.fil=nu
 function cost(p){var o=parts(p);return (o.fil||0)+(o.el||0)+(o.am||0)+(o.alis||0)+o.ex}
 function toast(t){var d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(function(){d.remove()},2200)}
 function uid(){return 'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,5)}
-function img(p,cls){return '<div class="ph '+(cls||'')+'" '+(p.photo?'style="background-image:url('+p.photo+')"':'')+'>'+(p.photo?'':'📦')+'</div>'}
+function img(p,cls){return '<div class="ph '+(cls||'')+'" '+(p.photo?'style="background-image:url('+p.photo+')"':'')+'>'+(p.photo?'':iconSvg('products'))+'</div>'}
 function byId(id){return S.products.find(function(x){return x.id===id})}
 
 function render(){
@@ -356,7 +393,7 @@ render();
 if(!S.baskets)S.baskets=[];
 if(S.cart&&S.cart.length){S.baskets.push({id:uid(),cust:'',lines:S.cart.map(function(l){return {id:l.id,qty:l.qty,price:l.price}}),status:'pend'});S.cart=[];save()}
 var CATS=['Anahtarlık','Figür','Bebek isimlik','Araba parçaları','Özel gün hediyeliği','Ev dekorasyonu','Masaüstü ürünleri','Kişiye özel ürünler','Masa aksesuarları','Telefon aksesuarları','Araba aksesuarları','Fonksiyonel ürünler'];
-var cf='all',cbar=false,ctab='pend',bk=null,ptab='mine',openPr=null;
+var cf='all',cbar=false,ctab='pend',bk=null,ptab='mine',openPr=null,sumPane='summary';
 var FC={};
 (function(){
  var b={'Siyah':'#111','Beyaz':'#f5f5f5','Doğal / Şeffaf':'#e8eef0','Açık Gri':'#bdbdbd','Gri':'#888','Koyu Gri':'#4a4a4a','Kırmızı':'#d32f2f','Bordo':'#7b1e2b','Turuncu':'#f57c00','Şeftali':'#ffb085','Sarı':'#fbc02d','Limon Sarısı':'#f4e04d','Hardal':'#c9a227','Açık Yeşil':'#8bc34a','Yeşil':'#388e3c','Koyu Yeşil':'#1b5e20','Mint Yeşili':'#7fd8b6','Zeytin / Haki':'#6b6b2f','Gök Mavisi':'#87ceeb','Açık Mavi':'#64b5f6','Mavi':'#1976d2','Kobalt':'#0047ab','Lacivert':'#1a237e','Turkuaz':'#17b3b3','Lila':'#c3a6e0','Mor':'#7b1fa2','Pembe':'#ec6fa7','Bebek Pembesi':'#f8c8dc','Fuşya':'#d81b8a','Somon':'#fa8072','Kahverengi':'#6d4c41','Çikolata':'#4e342e','Bej':'#d7c4a3','Krem':'#f3e9d2','Ten Rengi':'#e8b894','Kum':'#c2a878','Ahşap':'#a9744f','Mermer':'#d9d9d9','Karbon':'#2b2b2b','Fosforlu Yeşil (karanlıkta parlar)':'#b6ff6a','Fosforlu Turuncu':'#ff8a1f','Fosforlu Pembe':'#ff4fa3'};
@@ -376,11 +413,27 @@ function parts(p){
   o.ex=(p.extras||[]).reduce(function(a,x){return a+num(x.cost)},0);return o;
 }
 function pendN(){return S.baskets.filter(function(b){return b.status==='pend'}).length}
+function iconSvg(name){
+  var paths={
+    products:'<path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m4.4 7.6 7.6 4.3 7.6-4.3M12 12v9M8 5.2l8 4.5"/>',
+    cart:'<path d="M3 4h2l2.2 11h10.9l2-8H6"/><circle cx="9" cy="19" r="1.2"/><circle cx="17" cy="19" r="1.2"/>',
+    invoice:'<path d="M7 3.5h7l4 4V21l-3-1.8L12 21l-3-1.8L6 21V4.5a1 1 0 0 1 1-1Z"/><path d="M14 3.8V8h4M9 12h6M9 15.5h6"/>',
+    spool:'<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3"/><path d="M4 8h5M15 16h5M8 18l2-3M16 6l-2 3"/>',
+    printer:'<path d="M7 8V3.5h10V8M6 17H4.5A1.5 1.5 0 0 1 3 15.5v-6A1.5 1.5 0 0 1 4.5 8h15A1.5 1.5 0 0 1 21 9.5v6a1.5 1.5 0 0 1-1.5 1.5H18"/><path d="M7 14h10v6.5H7zM17.5 11h.01"/>',
+    chart:'<path d="M4 19.5h16M6.5 16v-5M12 16V5M17.5 16v-8"/>',
+    filter:'<path d="M4 6h16M7 12h10m-7 6h4"/><circle cx="9" cy="6" r="1.5"/><circle cx="14" cy="12" r="1.5"/>',
+    cloud:'<path d="M7.5 18.5h9a4 4 0 0 0 .4-8 5.5 5.5 0 0 0-10.6-1.2 4.6 4.6 0 0 0 1.2 9.2Z"/><path d="m9 14 2 2 4-4"/>',
+    shield:'<path d="M12 3 19 6v5c0 4.5-2.8 7.8-7 10-4.2-2.2-7-5.5-7-10V6l7-3Z"/><path d="m9 12 2 2 4-4"/>',
+    phone:'<rect x="6.5" y="3" width="11" height="18" rx="2"/><path d="M10 17.5h4"/>',
+    spark:'<path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z"/><path d="m19 15 .8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15Z"/>'
+  };
+  return '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">'+(paths[name]||paths.spark)+'</svg>';
+}
 function render(){
   var T={prod:'Ürünlerim',sell:'Sepetler',irs:'İrsaliyeler',fil:'Filament stoğu',prn:'Yazıcılar',sum:'Özet'};
   $('top').innerHTML='<h1>'+T[tab]+'</h1>'+(tab==='prod'?'<input id="srch" type="search" placeholder="Ürün ara" value="'+esc(q)+'">':'');
   var pn=pendN();
-  $('nav').innerHTML=[['prod','📦','Ürünler'],['sell','🛒','Sepet'+(pn?' ('+pn+')':'')],['irs','🧾','İrsaliye'],['fil','🧵','Filament'],['prn','🖨️','Yazıcı'],['sum','📊','Özet']].map(function(x){return '<button data-a="tab" data-v="'+x[0]+'" class="'+(tab===x[0]?'on':'')+'"><i>'+x[1]+'</i>'+x[2]+'</button>'}).join('');
+  $('nav').innerHTML=[['prod','products','Ürünler'],['sell','cart','Sepet'+(pn?' ('+pn+')':'')],['irs','invoice','İrsaliye'],['fil','spool','Filament'],['prn','printer','Yazıcı'],['sum','chart','Özet']].map(function(x){return '<button data-a="tab" data-v="'+x[0]+'" class="'+(tab===x[0]?'on':'')+'"><i>'+iconSvg(x[1])+'</i>'+x[2]+'</button>'}).join('');
   var V={prod:vProd,sell:vSell,irs:vIrs,fil:vFil,prn:vPrn,sum:vSum};
   $('view').innerHTML=V[tab]()+(tab==='prod'?'<button class="pri fab" data-a="new" aria-label="Ürün ekle">+</button>':'');
 }
@@ -390,7 +443,7 @@ function vProd(){
   var cn=function(c){return S.products.filter(function(p){return c==='all'||pcat(p)===c}).length};
   var cl=['all'].concat(CATS);if(S.products.some(function(p){return !p.cat}))cl.push('Kategorisiz');
   var side=cbar?'<div class="side">'+cl.map(function(c){return '<button data-a="cpick" data-v="'+c+'" class="'+(cf===c?'on':'')+'"><span>'+(c==='all'?'Tümü':c)+'</span><span>'+cn(c)+'</span></button>'}).join('')+'</div>':'';
-  var bar='<div class="row sp" style="margin-top:6px"><button class="sm" data-a="cbar">'+(cbar?'✕':'☰')+' Kategoriler</button><small style="color:var(--mut)">'+(cf==='all'?'Tümü':cf)+' · '+l.length+' ürün</small></div>';
+  var bar='<div class="row sp" style="margin-top:6px"><button class="sm" data-a="cbar">'+(cbar?'✕':iconSvg('filter'))+' Kategoriler</button><small style="color:var(--mut)">'+(cf==='all'?'Tümü':cf)+' · '+l.length+' ürün</small></div>';
   return '<div style="position:relative">'+bar+side+(!S.products.length?'<div class="empty">Henüz ürün yok.<br>Sağ alttaki + ile ilk ürününü ekle.</div>':l.length?gridHtml(l,'edit'):'<div class="empty">Bu kategoride ürün yok.</div>')+'</div>';
 }
 /* ---- sepetler ---- */
@@ -485,6 +538,8 @@ function vPrn(){
 }
 /* ---- özet ---- */
 function vSum(){
+  var seg='<div class="about-seg"><button data-a="sumPane" data-v="summary" class="'+(sumPane==='summary'?'on':'')+'">Genel özet</button><button data-a="sumPane" data-v="about" class="'+(sumPane==='about'?'on':'')+'">Uygulama hakkında</button></div>';
+  if(sumPane==='about')return seg+vAbout();
   var st=0,val=0,rev=0,sc={};
   S.products.forEach(function(p){var n=num(p.stock);st+=n;val+=n*cost(p);rev+=n*net(p,p.price);sc[pcat(p)]=(sc[pcat(p)]||0)+n});
   var iv=S.invoices.filter(function(i){return !i.cancelled}),sold=0,gp=0,cu={},pu={},ct={},units=0;
@@ -493,7 +548,7 @@ function vSum(){
   var named=Object.keys(cu).filter(function(k){return k!=='-'}).length;
   function S1(a,b,c){return '<div class="stat"><small>'+a+'</small><b class="'+(c||'')+'">'+b+'</b></div>'}
   function R(a,b,c){return '<div class="sec"><span>'+a+'</span><span>'+b+'</span></div>'}
-  var h=S1('Ürün çeşidi / toplam stok',S.products.length+' çeşit / '+st+' adet')+S1('Stoktaki toplam maliyet',fmt(val))+S1('Hepsi satılırsa net ciro (KDV hariç)',fmt(rev))+S1('Hepsi satılırsa kâr',fmt(rev-val),rev-val>=0?'pos':'neg')+S1('Onaylı satış cirosu',fmt(sold))+S1('Gerçekleşen kâr',fmt(gp),'pos');
+  var h=seg+S1('Ürün çeşidi / toplam stok',S.products.length+' çeşit / '+st+' adet')+S1('Stoktaki toplam maliyet',fmt(val))+S1('Hepsi satılırsa net ciro (KDV hariç)',fmt(rev))+S1('Hepsi satılırsa kâr',fmt(rev-val),rev-val>=0?'pos':'neg')+S1('Onaylı satış cirosu',fmt(sold))+S1('Gerçekleşen kâr',fmt(gp),'pos');
   h+='<div class="box"><h2>Satış özeti</h2>'+R('Onaylı sepet / irsaliye',iv.length)+R('Onay bekleyen sepet',pendN())+R('Farklı müşteri',named)+R('Satılan farklı ürün',Object.keys(pu).length)+R('Satılan toplam adet',units)+'</div>';
   var cats=CATS.concat(['Kategorisiz']).filter(function(c){return sc[c]!==undefined||ct[c]});
   h+='<div class="box"><h2>Kategorilere göre</h2>'+(cats.length?cats.map(function(c){return R(c,'stokta '+(sc[c]||0)+' · satılan '+((ct[c]||{}).q||0)+' · '+fmt((ct[c]||{}).t||0))}).join(''):'<div class="empty">Veri yok.</div>')+'</div>';
@@ -503,12 +558,23 @@ function vSum(){
   h+='<div class="box"><h2>Satılan ürünler</h2>'+(pl.length?pl.map(function(p){return R(esc(p.n),p.q+' adet · '+fmt(p.t))}).join(''):'<div class="empty">Henüz satış yok.</div>')+'</div>';
   return h;
 }
+function vAbout(){
+  return '<section class="about-hero"><div class="about-mark">'+iconSvg('spark')+'</div><h2>Layer Envanter Takip</h2><div class="about-note">Atölye ürünlerini, stoklarını, sepetlerini ve irsaliyelerini tek yerde takip et.</div></section>'+
+    '<div class="box"><h2>Uygulama</h2>'+[
+      ['cloud','Bulut eşitleme','Kayıtlar Supabase bulutunda saklanır; aynı hesapla diğer cihazlardan da güncel veriye ulaşırsın.'],
+      ['phone','Cihazlar','Telefon ve bilgisayardan giriş yapabilirsin. Bilgisayarının açık kalması gerekmez; cihazların internete bağlı olsun.'],
+      ['shield','Veri güvenliği','Kayıtlar yalnızca uygulama hesabıyla okunur. Bu bölümdeki yedek indirme işlemi mevcut verileri değiştirmez.']
+    ].map(function(x){return '<div class="about-row"><span class="about-dot">'+iconSvg(x[0])+'</span><div><b>'+x[1]+'</b><div class="about-note">'+x[2]+'</div></div></div>'}).join('')+'</div>'+
+    '<div class="box bkp-card"><h2>Veri yedeği</h2><div class="about-note">Ürün, stok, sepet, irsaliye, yazıcı ve fotoğraf kayıtlarının bir kopyasını bu cihaza indirir. Uygulamadaki kayıtlar değişmez.</div><button class="pri" style="margin-top:12px;width:100%" data-bkp="1">'+iconSvg('invoice')+' JSON yedeğini indir</button></div>'+
+    '<div class="about-note" style="text-align:center;padding:12px 6px">Layer Envanter Takip · Web uygulaması</div>';
+}
 /* ---- olaylar ---- */
 document.addEventListener('click',function(ev){
   var t=ev.target.closest('[data-a]');if(!t)return;var a=t.dataset.a,i=+t.dataset.i,id=t.dataset.id,b=bk;
   if(a==='cbar'){cbar=!cbar;render()}
   else if(a==='cpick'){cf=t.dataset.v;cbar=false;render()}
   else if(a==='ctab'){ctab=t.dataset.v;render()}
+  else if(a==='sumPane'){sumPane=t.dataset.v;render()}
   else if(a==='bnew'){bk={id:uid(),cust:'',lines:[],status:'pend'};S.baskets.push(bk);save();drawB()}
   else if(a==='bopen'){bk=S.baskets.find(function(x){return x.id===id});drawB()}
   else if(a==='bclose'||a==='bsave'){if(bk&&bk.status==='pend'&&!bk.lines.length&&!(bk.cust||'').trim())S.baskets=S.baskets.filter(function(x){return x!==bk});save();bk=null;$('sheet').innerHTML='';render();if(a==='bsave')toast('Sepet kaydedildi, onay bekliyor')}
@@ -587,17 +653,7 @@ render();
       toast('Yedek indirildi: '+name);
     });
   };
-  var _render=render;
-  function inject(){
-    var t=document.getElementById('top');
-    if(t&&!t.querySelector('.bkp')){var b=document.createElement('button');b.className='bkp sm';b.setAttribute('data-bkp','1');b.title='JSON Yedeği İndir';b.textContent='⬇ JSON Yedeği';t.appendChild(b)}
-    var v=document.getElementById('view');
-    if(v&&tab==='sum'&&!document.getElementById('bkpbox'))
-      v.insertAdjacentHTML('beforeend','<div class="box" id="bkpbox"><h2>Veri yedeği</h2><small style="color:var(--mut)">Ürün, satış, sepet, filament, yazıcı ve fotoğraflar dahil tüm verini tek bir JSON dosyasına indirir. Verilerine dokunulmaz.</small><div style="margin-top:10px"><button class="pri" data-bkp="1">JSON Yedeği İndir</button></div></div>');
-  }
-  render=function(){_render.apply(this,arguments);inject()};
   document.addEventListener('click',function(ev){if(ev.target.closest('[data-bkp]'))window.jsonYedekIndir()});
-  inject();
 })();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
