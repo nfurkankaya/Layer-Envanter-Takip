@@ -97,3 +97,27 @@ body:has(#feature-modal){overflow:hidden}
 #view>.dashboard-welcome{order:-5}
 [data-design=ledger] #view>.pending-panel,[data-design=monitor] #view>.dashboard-columns:has([data-x="goto-production"]){order:-4}
 [data-design=ledger] .pending-panel{border-left:3px solid var(--acc)}
+
+.product-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(165px,30%),1fr));gap:clamp(5px,1.3vw,14px);padding:12px 0 84px;align-items:stretch}
+.product-entry{position:relative;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:0;text-align:start;min-width:0;height:auto;overflow:hidden;white-space:normal;padding:0;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font-weight:400}
+.product-entry .ph{position:relative;width:100%;height:auto;aspect-ratio:4/3;background:var(--soft);border-radius:0}
+.product-entry .ph img{position:absolute;inset:0}
+.product-entry .ph svg{max-width:50%;max-height:50%}
+.product-copy{display:grid;min-width:0;align-content:start;gap:4px;padding:10px;overflow-wrap:anywhere}
+.product-copy strong{font-size:15px;line-height:1.25}
+.product-category{color:var(--mut);font-size:12px}
+.product-price{font-size:14px;color:var(--acc);font-weight:600;font-variant-numeric:tabular-nums}
+.product-stock{align-self:flex-start;margin:auto 10px 10px;font-size:12px;color:var(--mut)}
+.product-stock.sold-out{color:var(--bad)}.product-stock.low-stock{color:var(--warn)}
+html[data-prod=list] .product-gallery{grid-template-columns:1fr;gap:0}
+html[data-prod=list] .product-entry{display:grid;grid-template-columns:64px minmax(0,1fr) auto;align-items:center;gap:12px;padding:10px;border-radius:0;border-width:0 0 1px}
+html[data-prod=list] .product-entry .ph{aspect-ratio:1;border-radius:8px}
+html[data-prod=list] .product-copy{padding:0}
+html[data-prod=list] .product-stock{align-self:center;margin:0;text-align:end}
+@media(max-width:600px){
+ .product-gallery{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .product-copy{padding:7px;gap:3px}.product-copy strong{font-size:13px}.product-price{font-size:12px}
+ html[data-prod=grid] .product-category{display:none}
+ .product-stock{margin:auto 7px 7px;font-size:11px}
+ html[data-prod=list] .product-entry{grid-template-columns:48px minmax(0,1fr) auto;gap:7px;padding:9px 5px}
+}
