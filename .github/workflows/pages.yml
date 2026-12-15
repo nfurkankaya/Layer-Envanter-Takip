@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/supabase-integration
+      - feature/mobile-app
   workflow_dispatch:
 
 permissions:
@@ -30,10 +31,15 @@ jobs:
         uses: actions/configure-pages@v5
         with:
           enablement: true
+      - name: Stage public web files
+        run: |
+          mkdir public-site
+          cp index.html features.js cloud.js supabase-config.js studio.css layer.svg manifest.webmanifest sw.js public-site/
+          cp -r icons public-site/
       - name: Upload static site
         uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: public-site
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4

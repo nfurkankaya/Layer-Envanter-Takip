@@ -1,0 +1,31 @@
+{
+  "name": "layer-envanter",
+  "version": "1.0.0",
+  "description": "Ana panelde günlük, haftalık ve aylık satışlardan, stoktan, filament uyarılarından ve tahsilatlardan canlı özetler görünür. Ek modüller üretim kayıtları, filament makara/dara takibi, müşteriler ve siparişler, işletme özeti, yazıcı çalışma ve bakım kayıtlarıdır. Yeni alanlar mevcut bulut kaydına eklenir; önceki ürün, sepet ve irsaliye kayıtları olduğu gibi bırakılır.",
+  "main": "cloud.js",
+  "scripts": {
+    "build": "node scripts/build.cjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nfurkankaya/Layer-Envanter-Takip.git"
+  },
+  "keywords": [],
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/nfurkankaya/Layer-Envanter-Takip/issues"
+  },
+  "homepage": "https://github.com/nfurkankaya/Layer-Envanter-Takip#readme",
+  "dependencies": {
+    "@capacitor/android": "8.7.1",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/cli": "8.7.1",
+    "@capacitor/core": "8.7.1",
+    "@capacitor/filesystem": "8.1.6",
+    "@capacitor/ios": "8.7.1",
+    "@capacitor/share": "8.0.3",
+    "@supabase/supabase-js": "2.120.1",
+    "esbuild": "0.28.2"
+  },
+  "private": true
+}

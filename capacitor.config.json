@@ -1,0 +1,11 @@
+{
+  "appId": "com.layer.envanter",
+  "appName": "Layer",
+  "webDir": "www",
+  "ios": {
+    "contentInset": "automatic"
+  },
+  "android": {
+    "adjustMarginsForEdgeToEdge": "auto"
+  }
+}

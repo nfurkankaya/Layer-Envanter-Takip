@@ -2,7 +2,8 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<title>Atölye envanter ve satış</title>
+<title>Layer · Envanter Takip</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="layer.svg"><link rel="apple-touch-icon" href="icons/layer-192.png"><meta name="theme-color" content="#201a16">
 <meta name="claude:search" content="Mobil uygulama görünümlü ürün envanteri ve satış takibi. Ürünler fotoğraflı kartlar olarak listelenir; maliyet, filament, ek malzeme, stok, kâr, sepet ve irsaliye içerir. Stok takip programı gibi çalışır.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
@@ -206,7 +207,7 @@ document.addEventListener('keydown',event=>{
 <body>
 <div id="cloud-gate" role="dialog" aria-modal="true"></div>
 <aside class="sidebar" id="sidebar" aria-label="Ana menü">
-  <div class="sidebar-brand"><span class="brand-mark"><svg viewBox="0 0 32 32" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M3 11 16 4l13 7-13 7z" fill="currentColor"/><path d="m3 16 13 7 13-7m-26 5 13 7 13-7"/></svg></span><span class="brand-name">Layer Studio<small>Envanter Takip</small></span></div>
+  <div class="sidebar-brand"><span class="brand-mark"><img src="layer.svg" width="40" height="40" alt=""></span><span class="brand-name">Layer Studio<small>Envanter Takip</small></span></div>
   <button class="sidebar-toggle" data-a="sideToggle" aria-expanded="false" aria-label="Yan menüyü aç veya daralt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menüyü daralt</span></button>
   <nav id="nav" class="side-nav" aria-label="Bölümler"></nav>
   <section class="sidebar-categories"><div class="sidebar-heading">Ürün kategorileri</div><div id="side-categories"></div></section>
@@ -223,6 +224,31 @@ function fmt(n){return (n||0).toLocaleString('tr-TR',{minimumFractionDigits:2,ma
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function num(v){var n=parseFloat(String(v).replace(',','.'));return isNaN(n)?0:n}
 function hrs(p){return num(p.h)+num(p.m)/60}
+function ringPicker(d){
+  const items=S.products.filter(p=>p.id!==d.id&&/halka|nikel anahtarlık/i.test(p.name));
+  if(!items.length)return '';
+  return '<label>Stoktan anahtarlık halkası<select data-ring><option value="">Halka seç</option>'+opt(items.map(p=>[p.id,p.name+' · '+num(p.stock)+' adet · '+fmt(cost(p))+'/adet']),'')+'</select></label>';
+}
+document.addEventListener('change',function(ev){
+  if(!ev.target.matches('[data-ring]')||!draft)return;
+  const part=byId(ev.target.value);
+  if(!part)return;
+  if(draft.extras.some(item=>item.partId===part.id)){toast('Bu halka zaten ekli');return}
+  draft.extras.push({partId:part.id,name:part.name,cost:cost(part)});drawSheet();
+});
+function consumeParts(product,previous){
+  const changes=new Map();
+  for(const [item,sign] of [[previous,-1],[product,1]]){
+    for(const extra of item?.extras||[]){
+      if(extra.partId)changes.set(extra.partId,(changes.get(extra.partId)||0)+sign*num(item.stock));
+    }
+  }
+  for(const [id,amount] of changes){
+    if(amount&&(!byId(id)||amount>num(byId(id).stock))){toast('Halka stoğu yetersiz veya kayıt bulunamadı');return false}
+  }
+  for(const [id,amount] of changes)if(amount)byId(id).stock=num(byId(id).stock)-amount;
+  return true;
+}
 function activePrinters(selected){return S.set.printers.filter(p=>!p.removedAt||p.id===selected)}
 function spoolRate(f){
   if(!f.material&&!f.brand)return num(f.kg)||'';
@@ -348,6 +374,7 @@ document.addEventListener('click',function(ev){
   else if(a==='saveP'){
     if(!draft.name.trim()){toast('Ürün adı gir');return}
     var bk=JSON.stringify(S.products);
+    if(!consumeParts(draft,isNew?null:byId(draft.id)))return;
     if(isNew)S.products.push(draft);else S.products=S.products.map(function(p){return p.id===draft.id?draft:p});
     if(!save()){S.products=JSON.parse(bk);return}
     draft=null;$('sheet').innerHTML='';render();toast('Kaydedildi')}
@@ -561,9 +588,16 @@ function render(){
 }
 function pcat(p){return p.cat||'Kategorisiz'}
 function vProd(){
-  var l=S.products.filter(function(p){return p.name.toLocaleLowerCase("tr").indexOf(q.toLocaleLowerCase("tr"))>-1&&(cf==='all'||pcat(p)===cf)}).sort((a,b)=>Number(num(a.stock)<=0)-Number(num(b.stock)<=0));
-  var bar='<div class="row sp" style="margin-top:6px"><button class="sm" data-x="categories">'+iconSvg('filter')+' Kategoriler</button><small style="color:var(--mut)">'+(cf==='all'?'Tümü':esc(cf))+' · '+l.length+' ürün</small>'+viewSwitch('prod')+'</div>';
-  return '<div>'+bar+(!S.products.length?'<div class="empty">Henüz ürün yok.<br>Sağ alttaki + ile ilk ürününü ekle.</div>':l.length?gridHtml(l,'edit'):'<div class="empty">Bu kategoride ürün yok.</div>')+'</div>';
+  var l=S.products.filter(function(p){return (!window.productStockFilter||(window.productStockFilter==='low'?num(p.stock)<=2:window.productStockFilter==='out'?num(p.stock)<=0:num(p.stock)>0))&&p.name.toLocaleLowerCase("tr").indexOf(q.toLocaleLowerCase("tr"))>-1&&(cf==='all'||pcat(p)===cf)}).sort(function(a,b){
+    const sort=window.productSort||'default';
+    if(sort==='az'||sort==='za')return a.name.localeCompare(b.name,'tr',{numeric:true})*(sort==='az'?1:-1);
+    if(sort==='price-up'||sort==='price-down')return (num(a.price)-num(b.price))*(sort==='price-up'?1:-1);
+    if(sort==='stock-up'||sort==='stock-down')return (num(a.stock)-num(b.stock))*(sort==='stock-up'?1:-1);
+    return Number(num(a.stock)<=0)-Number(num(b.stock)<=0);
+  });
+  var bar='<div class="row sp" style="margin-top:6px"><button class="sm" data-x="categories">'+iconSvg('filter')+' Kategoriler</button><small style="color:var(--mut)">'+(cf==='all'?'Tümü':esc(cf))+' · '+l.length+' ürün</small>'+''+viewSwitch('prod')+'</div>';
+  var controls='<div class="product-filters"><label>Stok durumu<select id="product-stock-filter">'+opt([['','Tüm ürünler'],['low','Az stok (2 veya daha az)'],['out','Stokta yok'],['available','Stokta var']],window.productStockFilter||'')+'</select></label><label>Sıralama<select id="product-sort">'+opt([['default','Varsayılan'],['az','Ad (A–Z)'],['za','Ad (Z–A)'],['stock-up','Stok (azdan çoğa)'],['stock-down','Stok (çoktan aza)'],['price-up','Fiyat (düşükten yükseğe)'],['price-down','Fiyat (yüksekten düşüğe)']],window.productSort||'default')+'</select></label></div>';
+  return '<div>'+bar+controls+(!S.products.length?'<div class="empty">Henüz ürün yok.<br>Sağ alttaki + ile ilk ürününü ekle.</div>':l.length?gridHtml(l,'edit'):'<div class="empty">Eşleşen ürün yok.</div>')+'</div>';
 }
 /* ---- sepetler ---- */
 function bTot(b){var t=0,p=0;b.lines.forEach(function(l){var x=byId(l.id);if(!x)return;t+=l.qty*num(l.price);p+=l.qty*(net(x,l.price)-cost(x))});return [t,p]}
@@ -588,7 +622,9 @@ function drawB(){
   h+='</div><div class="calc"><div><span>Sepet toplamı</span><b>'+fmt(t[0])+'</b></div><div><span>Tahmini net kâr</span><b class="'+(t[1]>=0?'pos':'neg')+'">'+fmt(t[1])+'</b></div></div>';
   if(ro)h+='<div style="margin-top:14px"><button class="pri" data-a="inv" data-id="'+b.invNo+'">İrsaliyeyi aç</button></div>';
   else h+='<div class="row" style="margin-top:14px"><button class="pri grow" data-a="bok">Sepeti onayla</button><button class="dan" data-a="bdel">Sepeti sil</button></div><small style="color:var(--mut)">Onaylanana kadar stok, irsaliye ve özet etkilenmez.</small>'+
-   '<h2 style="margin-top:16px">Ürün ekle (dokun, adet seç)</h2>'+(av.length?gridHtml(av,'bpick'):'<div class="empty">Stokta ürün yok.</div>');
+   '<h2 style="margin-top:16px">Sepete ürün ekle</h2>'+(av.length?av.map(function(p){
+     return '<div class="basket-pick">'+img(p,'th')+'<div><b>'+esc(p.name)+'</b><small>'+fmt(num(p.price))+' · Stok '+num(p.stock)+'</small></div><input type="number" inputmode="numeric" min="1" step="1" value="1" aria-label="Eklenecek adet"><button class="sm" data-a="basket-inline" data-id="'+esc(p.id)+'">Ekle</button></div>'
+   }).join(''):'<div class="empty">Stokta ürün yok.</div>');
   $('sheet').innerHTML=h+'</div></div>';
 }
 function askQty(id){
@@ -635,7 +671,7 @@ function drawSheet(){
   }
   h+='<h2 style="margin-top:14px">Satış</h2><div class="g2">'+F('Satış fiyatı (KDV dahil ₺)','price')+'<div><label>KDV oranı</label><select data-f="vat">'+opt([[0,'KDV yok / %0'],[1,'%1'],[10,'%10'],[20,'%20']],d.vat)+'</select></div></div><label>STL / 3MF indirme bağlantısı</label><input type="url" data-f="modelUrl" value="'+esc(d.modelUrl||'')+'" placeholder="https://…">'+
    '<h2>Ek malzemeler</h2>'+(d.extras||[]).map(function(e,i){return '<div class="ex"><input placeholder="Malzeme adı" data-x="name" data-i="'+i+'" value="'+esc(e.name)+'"><input type="number" step="any" placeholder="₺" data-x="cost" data-i="'+i+'" value="'+esc(e.cost)+'"><button class="sm dan" data-a="rmx" data-i="'+i+'">Sil</button></div>'}).join('')+
-   '<button class="sm" data-a="addx">+ Ek malzeme</button><div class="calc" id="calc">'+calcHtml()+'</div>'+(isNew?'':'<div style="margin-top:18px"><button class="dan" data-a="del">Ürünü sil</button></div>')+'</div></div>';
+   ringPicker(d)+'<button class="sm" data-a="addx">+ Ek malzeme</button><div class="calc" id="calc">'+calcHtml()+'</div>'+(isNew?'':'<div style="margin-top:18px"><button class="dan" data-a="del">Ürünü sil</button></div>')+'</div></div>';
   $('sheet').innerHTML=h;
 }
 /* ---- yazıcılar ---- */
@@ -698,7 +734,13 @@ document.addEventListener('click',function(ev){
   else if(a==='bnew'){bk={id:uid(),cust:'',lines:[],status:'pend'};S.baskets.push(bk);save();drawB()}
   else if(a==='bopen'){bk=S.baskets.find(function(x){return x.id===id});drawB()}
   else if(a==='bclose'||a==='bsave'){if(bk&&bk.status==='pend'&&!bk.lines.length&&!(bk.cust||'').trim())S.baskets=S.baskets.filter(function(x){return x!==bk});save();bk=null;$('sheet').innerHTML='';render();if(a==='bsave')toast('Sepet kaydedildi, onay bekliyor')}
-  else if(a==='bpick'&&b)askQty(id);
+  else if(a==='basket-inline'&&b&&b.status!=='done'){
+    const product=byId(id),count=Number(t.closest('.basket-pick').querySelector('input').value);
+    const line=b.lines.find(item=>item.id===id);
+    if(!product||!Number.isSafeInteger(count)||count<1||count+num(line?.qty)>num(product.stock)){toast('Adedi ve kalan stoğu kontrol et');return}
+    if(line)line.qty=num(line.qty)+count;else b.lines.push({id,qty:count,price:num(product.price)});
+    save();keep(drawB);toast(count+' adet eklendi');
+  }
   else if(a==='qno')$('qd').remove();
   else if(a==='qok'){var pid=$('qd').dataset.id,p=byId(pid),n=Math.max(1,Math.floor(num($('qin').value))),l=b.lines.find(function(x){return x.id===pid}),have=b.lines.filter(function(x){return x.id===pid}).reduce(function(s,x){return s+x.qty},0);
     if(have+n>num(p.stock)){toast('Stokta yalnızca '+num(p.stock)+' adet var');return}
@@ -770,6 +812,7 @@ render();
       };
       var name='layer-envanter-yedek-'+stamp(now)+'.json';
       var blob=new Blob([JSON.stringify(out,null,1)],{type:'application/json'});
+      if(window.shareLayerBackup){window.shareLayerBackup(name,blob).catch(()=>toast('Paylaşım tamamlanamadı'));return}
       var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.style.display='none';
       document.body.appendChild(a);a.click();
       setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1500);
@@ -894,10 +937,14 @@ input,select{min-height:42px;border-radius:var(--radius-sm);background:var(--car
 @media(max-width:620px){.dashboard-kpis{gap:8px}.dashboard-kpi{min-height:105px;padding:13px}.dashboard-kpi b{font-size:22px}.dashboard-finance>div{padding:11px 12px}.dashboard-finance b{font-size:15px}.dashboard-columns{grid-template-columns:minmax(0,1fr)}.distribution-layout{grid-template-columns:112px minmax(0,1fr);gap:10px}.material-donut{width:112px}.material-donut:before{inset:12px}.filament-grid{grid-template-columns:minmax(0,1fr)}.spool-actions{grid-template-columns:1fr 1fr auto}}
 @media(max-width:420px){.dashboard-kpi{min-height:96px;padding:11px}.dashboard-kpi small{font-size:11px}.dashboard-finance>div{gap:4px;padding:10px}.filament-overview{gap:8px}.filament-overview>article{min-height:92px;padding:12px}.filament-overview b{font-size:21px}.filament-toolbar{align-items:stretch;flex-direction:column;gap:7px}.filament-search{max-width:none}.spool-card{padding:13px}.spool-actions{grid-template-columns:1fr 1fr}.spool-actions button:last-child{grid-column:1/-1}.purchase-forecast{grid-template-columns:1fr}.purchase-forecast>strong{grid-column:auto;grid-row:auto}.grid3{grid-template-columns:minmax(0,1fr)}}
 </style>
-<link rel="stylesheet" href="studio.css?v=3">
-<script src="features.js?v=16"></script>
+<link rel="stylesheet" href="studio.css?v=4">
+<script src="features.js?v=17"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-config.js"></script>
-<script src="cloud.js?v=4"></script>
-</body>
+<script src="cloud.js?v=5"></script>
+<script>
+if('serviceWorker' in navigator&&location.protocol==='https:'&&!window.Capacitor?.isNativePlatform())navigator.serviceWorker.register('./sw.js').catch(()=>{});
+window.addEventListener('offline',()=>toast('İnternet bağlantısı kesildi'));
+window.addEventListener('online',()=>toast('İnternet bağlantısı kuruldu'));
+</script></body>
 </html>

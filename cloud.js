@@ -157,7 +157,7 @@
     localStorage.setItem(KEY,JSON.stringify(S));
     document.body.classList.remove('sidebar-open');
     if (window.normalizeAppData) window.normalizeAppData();
-    tab = 'home';
+
     if (typeof sumPane !== 'undefined') sumPane = 'summary';
     if (typeof cf !== 'undefined') cf = 'all';
     if (typeof q !== 'undefined') q = '';
@@ -174,13 +174,16 @@
     if (revision === 0 && local) toast('Boş ortak alan açıldı; bu cihazdaki eski kayıt ayrı yedeklendi.');
   }
   async function start() {
+    gate('Atölye açılıyor…','');
+    var session = await db.auth.getSession();
+    if (session.error) throw session.error;
+    if (session.data.session) return workspace(session.data.session);
+
     gate('Atölye hesabıyla giriş yap',
       '<form id="cloud-login" autocomplete="on"><label class="cloud-label" for="cloud-username">Kullanıcı adı</label><input id="cloud-username" name="username" type="text" value="'+LOGIN_NAME+'" autocomplete="username" autocapitalize="none" spellcheck="false" required>'+
       '<label class="cloud-label" for="cloud-password">Şifre</label><input id="cloud-password" name="password" type="password" value="'+esc(lastPassword)+'" autocomplete="current-password" required>'+
       '<label class="cloud-check"><input id="cloud-remember" type="checkbox" '+(remember?'checked':'')+'> Kullanıcı adımı hatırla</label><small class="cloud-note">Giriş yaptıktan sonra bu cihazda oturum açık kalır; çıkış yaptığında kapanır. Şifren saklanmaz.</small><button class="cloud-primary" type="submit">Giriş yap</button></form>');
-    var session = await db.auth.getSession();
-    if (session.error) throw session.error;
-    if (session.data.session) return workspace(session.data.session);
+    window.resetLayerNavigation?.();
     $('cloud-login').onsubmit = async function (event) {
       event.preventDefault();
       remember = $('cloud-remember').checked;
