@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - feature/supabase-integration
-      - feature/mobile-app
+
   workflow_dispatch:
 
 permissions:
