@@ -175,20 +175,20 @@ body:not(.cloud-ready) .app,body:not(.cloud-ready) .sidebar{visibility:hidden}
 }
 .sidebar-toggle svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
 </style>
-<link rel="stylesheet" href="studio.css?v=1">
+
 <script>
-const layerOptions={theme:['system','light','dark'],prod:['grid','list'],fil:['grid','list']};
+const layerOptions={design:["ledger","atelier","monitor"],theme:['system','light','dark'],prod:['grid','list'],fil:['grid','list']};
 for(const [key,values] of Object.entries(layerOptions)){
   let value;
   try{value=localStorage.getItem('layer.ui.'+key)}catch{}
   document.documentElement.dataset[key]=values.includes(value)?value:values[0];
 }
 function viewSwitch(key){
-  const theme=key==='theme', labels=theme?['Sistem','Açık','Koyu']:['Kart','Liste'];
+  const theme=key==='theme', design=key==='design', labels=design?['Sevkiyat Defteri','Atölye Masası','Üretim Monitörü']:theme?['Sistem','Açık','Koyu']:['Kart','Liste'];
   const paths=['M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z','M3 5h2m4 0h12M3 12h2m4 0h12M3 19h2m4 0h12'];
   return '<div class="layer-switch" role="group" aria-label="'+(theme?'Tema':'Görünüm')+'">'+layerOptions[key].map((v,i)=>
     '<button type="button" data-ui="'+key+'" value="'+v+'" aria-pressed="'+(document.documentElement.dataset[key]===v)+'">'+
-    (theme?'':'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[i]+'"/></svg>')+labels[i]+'</button>').join('')+'</div>';
+    (theme||design?'':'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[i]+'"/></svg>')+labels[i]+'</button>').join('')+'</div>';
 }
 document.addEventListener('click',event=>{
   const btn=event.target.closest('button[data-ui]');
@@ -228,7 +228,10 @@ function parts(p){var o={};if(p.type==='uretim'){var pr=prn(p),h=hrs(p);o.fil=nu
 function cost(p){var o=parts(p);return (o.fil||0)+(o.el||0)+(o.am||0)+(o.alis||0)+o.ex}
 function toast(t){var d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(function(){d.remove()},2200)}
 function uid(){return 'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,5)}
-function img(p,cls){return '<div class="ph '+(cls||'')+'" '+(p.photo?'style="background-image:url('+p.photo+')"':'')+'>'+(p.photo?'':(typeof iconSvg==='function'?iconSvg('products'):'◇'))+'</div>'}
+function img(p,cls){
+  const photo=p.photo?'<img decoding="async" loading="lazy" src="'+esc(p.photo)+'" alt="'+esc(p.name||'Ürün')+'">':(typeof iconSvg==='function'?iconSvg('products'):'◇');
+  return '<div class="ph '+(cls||'')+'">'+photo+'</div>';
+}
 function byId(id){return S.products.find(function(x){return x.id===id})}
 
 function render(){
@@ -648,7 +651,7 @@ function vSum(){
 }
 function vAbout(){
   return '<section class="about-hero"><div class="about-mark">'+iconSvg('spark')+'</div><h2>Layer Envanter Takip</h2><div class="about-note">Atölye ürünlerini, stoklarını, sepetlerini ve irsaliyelerini tek yerde takip et.</div></section>'+
-    '<div class="box"><h2>Görünüm</h2>'+viewSwitch('theme')+'</div><div class="box"><h2>Uygulama</h2>'+[
+    '<div class="box"><h2>Görünüm</h2><h3>Panel tasarımı</h3>'+viewSwitch('design')+'<h3>Tema</h3>'+viewSwitch('theme')+'</div><div class="box"><h2>Uygulama</h2>'+[
       ['cloud','Bulut eşitleme','Kayıtlar Supabase bulutunda saklanır; aynı hesapla diğer cihazlardan da güncel veriye ulaşırsın.'],
       ['phone','Cihazlar','Telefon ve bilgisayardan giriş yapabilirsin. Bilgisayarının açık kalması gerekmez; cihazların internete bağlı olsun.'],
       ['shield','Veri güvenliği','Kayıtlar yalnızca uygulama hesabıyla okunur. Bu bölümdeki yedek indirme işlemi mevcut verileri değiştirmez.']
@@ -863,6 +866,7 @@ input,select{min-height:42px;border-radius:var(--radius-sm);background:var(--car
 @media(max-width:620px){.dashboard-kpis{gap:8px}.dashboard-kpi{min-height:105px;padding:13px}.dashboard-kpi b{font-size:22px}.dashboard-finance>div{padding:11px 12px}.dashboard-finance b{font-size:15px}.dashboard-columns{grid-template-columns:minmax(0,1fr)}.distribution-layout{grid-template-columns:112px minmax(0,1fr);gap:10px}.material-donut{width:112px}.material-donut:before{inset:12px}.filament-grid{grid-template-columns:minmax(0,1fr)}.spool-actions{grid-template-columns:1fr 1fr auto}}
 @media(max-width:420px){.dashboard-kpi{min-height:96px;padding:11px}.dashboard-kpi small{font-size:11px}.dashboard-finance>div{gap:4px;padding:10px}.filament-overview{gap:8px}.filament-overview>article{min-height:92px;padding:12px}.filament-overview b{font-size:21px}.filament-toolbar{align-items:stretch;flex-direction:column;gap:7px}.filament-search{max-width:none}.spool-card{padding:13px}.spool-actions{grid-template-columns:1fr 1fr}.spool-actions button:last-child{grid-column:1/-1}.purchase-forecast{grid-template-columns:1fr}.purchase-forecast>strong{grid-column:auto;grid-row:auto}.grid3{grid-template-columns:minmax(0,1fr)}}
 </style>
+<link rel="stylesheet" href="studio.css?v=2">
 <script src="features.js?v=14"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-config.js"></script>
