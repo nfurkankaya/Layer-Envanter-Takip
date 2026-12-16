@@ -134,3 +134,7 @@ html[data-prod=list] .product-stock{align-self:center;margin:0;text-align:end}
 .brand-mark{background:transparent!important;box-shadow:none!important}.brand-mark img{border-radius:10px}
 .feature-modal-back{padding-bottom:max(12px,env(safe-area-inset-bottom));max-height:100dvh}
 .sidebar{padding-top:max(10px,env(safe-area-inset-top));padding-bottom:max(10px,env(safe-area-inset-bottom))}
+/* Persistent sync feedback: never hide a failed save behind the login screen. */
+#layer-sync-status{position:fixed;bottom:calc(10px + env(safe-area-inset-bottom));right:12px;max-width:min(440px,calc(100vw - 24px));padding:8px 12px;border:1px solid #a7b8ad;border-radius:12px;background:#f1f7f2;color:#224a32;font-size:12px;z-index:1000;box-shadow:0 4px 18px #0001;pointer-events:none}
+#layer-sync-status[data-error=true]{background:#fff2df;border-color:#c98a31;color:#713b09;pointer-events:auto}
+body:not(.cloud-ready) #layer-sync-status{display:none}

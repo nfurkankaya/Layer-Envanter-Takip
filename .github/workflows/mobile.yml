@@ -23,8 +23,8 @@ jobs:
         run: |
           SDKMANAGER=$(find "$ANDROID_HOME" -type f -name sdkmanager | head -1)
           test -n "$SDKMANAGER"
-          yes | "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" || true
-      - run: npm ci && npm run build && npx cap sync android
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
+      - run: npm ci && npm test && npm run build && npx cap sync android
       - name: Derle
         working-directory: android
         env:

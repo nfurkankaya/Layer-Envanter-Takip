@@ -10,6 +10,7 @@
     {auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,storage:window.localStorage}});
   var revision = 0, member = false, userId = null, pending = null, inFlight = null, busy = false, blocked = false, timer, realtimeChannel = null, realtimeReady = false;
   var $ = function (id) { return document.getElementById(id); };
+  window.layerHasUnsyncedChanges = function(){return !!(pending || busy || blocked);};
   function gate(title, html) {
     document.body.classList.remove('cloud-ready');
     var root = $('cloud-gate');
@@ -19,6 +20,14 @@
   function say(text, error) {
     var node = $('cloud-message');
     if (node) { node.textContent = text || ''; node.className = error ? 'cloud-error' : 'cloud-note'; }
+    var status = $('layer-sync-status');
+    if (!status) {
+      status = document.createElement('div'); status.id = 'layer-sync-status';
+      status.setAttribute('role','status'); status.setAttribute('aria-live','polite');
+      document.body.appendChild(status);
+    }
+    status.textContent = text || ''; status.dataset.error = error ? 'true' : 'false';
+    status.hidden = !member;
   }
   function ready() { $('cloud-gate').hidden = true; document.body.classList.add('cloud-ready'); }
   function emptyState() {
@@ -36,7 +45,7 @@
     return JSON.stringify(value);
   }
   async function refreshRemote() {
-    if (!member || !realtimeReady) return;
+    if (!member || busy || pending || blocked || !navigator.onLine) return;
     var result = await db.from('app_state').select('payload,revision').eq('id',1).single();
     if (result.error) { say('Bulut verisi yenilenemedi: ' + result.error.message, true); return; }
     var row = result.data;
@@ -55,6 +64,7 @@
   function queue(force) {
     if (!member || blocked) return;
     pending = JSON.parse(JSON.stringify(S));
+    say(navigator.onLine ? 'Değişiklikler kaydediliyor…' : 'Çevrimdışı · Değişiklikler bu cihazda, buluta henüz kaydedilmedi.', !navigator.onLine);
     clearTimeout(timer);
     timer = setTimeout(flush, force ? 0 : 450);
   }
@@ -64,7 +74,9 @@
     var snapshot = pending;
     pending = null;
     inFlight = snapshot;
-    var result = await db.rpc('save_app_state', {p_payload:snapshot,p_expected_revision:revision});
+    var result;
+    try { result = await db.rpc('save_app_state', {p_payload:snapshot,p_expected_revision:revision}); }
+    catch (error) { result = {error:error}; }
     busy = false;
     inFlight = null;
     if (result.error) {
@@ -74,18 +86,13 @@
         say('Başka bir cihaz önce kayıt yaptı. Bu cihazdaki değişiklik yerel yedekte duruyor; sayfayı yenileyip güncel veriyi al.', true);
         return;
       }
-      if (pending) {
-        blocked = true; pending = null;
-        preserveLocal();
-        say('Başka cihazla aynı anda değişiklik oldu. Veri çakışmasını önlemek için buluta yazma durdu. En güncel veriyi yüklemek için sayfayı yenile.', true);
-        return;
-      }
-      pending = snapshot;
+      pending = pending || snapshot;
       say('Bağlantı yok veya kayıt gecikti. Bu cihazdaki değişiklik korundu; bağlantı gelince tekrar denenecek.', true);
       setTimeout(flush, 5000);
       return;
     }
-    revision = Number(result.data[0].revision);
+    revision = Math.max(revision, Number(result.data[0].revision));
+    if (blocked) return;
     if (pending) flush();
     else say('Buluta kaydedildi.');
   }
@@ -115,6 +122,7 @@
         }
         revision = Number(row.revision);
         S = row.payload;
+        if (window.normalizeAppData) window.normalizeAppData();
         localStorage.setItem(KEY, JSON.stringify(S));
         render();
         say('Diğer cihazdaki değişiklik geldi.');
@@ -205,6 +213,9 @@
     if (event.target.closest('[data-cloud-signout]')) db.auth.signOut();
   });
   window.addEventListener('online',function () { if (pending && !blocked) flush(); if (member) { if (!realtimeChannel || !realtimeReady) { if (realtimeChannel) db.removeChannel(realtimeChannel); realtimeChannel = null; startRealtime(); } else refreshRemote(); } });
+  window.addEventListener('offline',function () { say('Çevrimdışı · Bulut eşitlemesi bağlantı gelince devam edecek.',true); });
+  window.addEventListener('beforeunload',function(event){if(pending||busy||blocked){event.preventDefault();event.returnValue='';}});
+  setInterval(function(){if(member&&!document.hidden) refreshRemote().catch(function(){say('Buluta ulaşılamıyor; yeniden denenecek.',true);});},30000);
   document.addEventListener('visibilitychange',function () { if (!document.hidden && member) refreshRemote(); });
   document.addEventListener('DOMContentLoaded',function () {
     start().catch(function (error) {
