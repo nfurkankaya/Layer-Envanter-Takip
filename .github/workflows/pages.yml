@@ -40,6 +40,22 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: public-site
+          name: layer-pages-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Wait for published artifact metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_NAME: layer-pages-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          for attempt in $(seq 1 12); do
+            artifact_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq ".artifacts[] | select(.name == \"$ARTIFACT_NAME\") | .id")
+            if [ -n "$artifact_id" ]; then exit 0; fi
+            sleep 5
+          done
+          echo "Uploaded artifact metadata did not become available."
+          exit 1
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: layer-pages-${{ github.run_id }}-${{ github.run_attempt }}
+
