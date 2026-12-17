@@ -27,6 +27,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      - name: Test and build shared mobile assets
+        run: npm ci && npm test && npm run build
       - name: Configure Pages
         uses: actions/configure-pages@v5
         with:
@@ -36,6 +40,12 @@ jobs:
           mkdir public-site
           cp index.html features.js cloud-v2.js sync-model.js sync-storage.js supabase-config.js studio.css layer.svg manifest.webmanifest sw.js public-site/
           cp -r icons public-site/
+          mkdir -p public-site/updates
+      - name: Package automatic mobile update
+        working-directory: www
+        run: zip -qr ../public-site/updates/bundle.zip .
+      - name: Write verified update manifest
+        run: node scripts/write-update-manifest.cjs
       - name: Upload static site
         uses: actions/upload-pages-artifact@v3
         with:

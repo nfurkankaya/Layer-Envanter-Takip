@@ -1,6 +1,13 @@
 const fs=require('node:fs');
 const {buildSync}=require('esbuild');
+const {identity}=require('./build-identity.cjs');
+const {runtime,version}=identity();
+const path=require('node:path');
+const output=path.resolve('www');
+if(path.dirname(output)!==process.cwd()||fs.existsSync(output)&&fs.lstatSync(output).isSymbolicLink())throw Error('Unsafe output directory');
+fs.rmSync(output,{recursive:true,force:true});
 fs.mkdirSync('www',{recursive:true});
 for(const path of ['features.js','studio.css','cloud-v2.js','sync-model.js','sync-storage.js','supabase-config.js','layer.svg','icons','manifest.webmanifest','sw.js'])fs.cpSync(path,'www/'+path,{recursive:true});
-buildSync({entryPoints:['scripts/bridge.js'],bundle:true,minify:true,outfile:'www/native.js',platform:'browser'});
+buildSync({entryPoints:['scripts/bridge.js'],bundle:true,minify:true,outfile:'www/native.js',platform:'browser',define:{__LAYER_RUNTIME__:JSON.stringify(runtime),__LAYER_BUNDLE__:JSON.stringify(version)}});
+fs.writeFileSync('www/layer-build.json',JSON.stringify({runtime,version}));
 fs.writeFileSync('www/index.html',fs.readFileSync('index.html','utf8').replace('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>','<script src="native.js"></script>'));

@@ -2,6 +2,19 @@
   "appId": "com.layer.envanter",
   "appName": "Layer",
   "webDir": "www",
+  "plugins": {
+    "CapacitorUpdater": {
+      "autoUpdate": false,
+      "statsUrl": "",
+      "updateUrl": "",
+      "channelUrl": "",
+      "appReadyTimeout": 30000,
+      "autoDeleteFailed": false,
+      "autoDeletePrevious": true,
+      "resetWhenUpdate": true,
+      "httpsOnly": true
+    }
+  },
   "ios": {
     "contentInset": "automatic"
   },

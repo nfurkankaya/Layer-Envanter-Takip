@@ -80,4 +80,5 @@
  document.addEventListener('visibilitychange',()=>{if(!document.hidden){flush();refresh().catch(()=>{});}});
  setInterval(()=>{if(!document.hidden){flush();refresh().catch(()=>{});if(base)media.resolve(S).catch(()=>{});}},30000);
  document.addEventListener('DOMContentLoaded',()=>start().catch(e=>{gate('Bağlantı kurulamadı','<p>İnternet bağlantını kontrol et ve sayfayı tekrar aç. Bekleyen kayıtlar bu cihazda korunur.</p>');say(e.message,true);}));
+ window.dispatchEvent(new Event('layer:boot-ready'));
 })();

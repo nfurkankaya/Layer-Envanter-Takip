@@ -25,6 +25,7 @@
     "@capacitor/filesystem": "8.1.6",
     "@capacitor/ios": "8.7.1",
     "@capacitor/share": "8.0.3",
+    "@capgo/capacitor-updater": "8.54.6",
     "@supabase/supabase-js": "2.120.1",
     "esbuild": "0.28.2"
   },
