@@ -34,6 +34,8 @@ Yeni tablolar RLS korumalıdır. İstemci doğrudan kayıt değiştiremez; publi
 - 58 benzersiz fotoğraf özel alana yüklendi; imzalı erişim doğrulandı.
 - Gerçek Android/iOS cihaz testi yapılmadı.
 
+Canlı geçiş de doğrulandı: 56 ürün, 20 makara, toplam 105 kayıt ve 7 eski yedek korundu. 58 görselin dosya özeti indirilen içerikle tek tek eşleşti. Ana kayıt boyutu 2.802.440 bayttan 29.359 bayta indi; ayrı yedek içerikleri toplam 45.327 bayt. Anonim kayıt/görsel erişimi ve eski bütün-belge yazma işlemi reddediliyor. Eski cihaz kaydı yeni sürümün ilk açılışında ayrıca korunur; Ayarlar'dan indirilebilir.
+
 ## Bilinen sınırlar
 
 Aynı metin/fiyat alanına çelişen iki düzenleme kullanıcı kararı gerektirir. Sıralı irsaliye numarasının aynı anda iki cihazda alınması güvenli biçimde çakışma olarak durdurulur; benzersiz numara rezervasyonu ayrı iyileştirmedir. Kayıtların okunması halen tek küçük görünüm halinde yapılır; yazma ve depolama kayıt bazlıdır. Büyük çok kullanıcılı kurulumlarda sayfalı sorgular ve atölye bazlı yetki ayrımı ayrıca gerekir.

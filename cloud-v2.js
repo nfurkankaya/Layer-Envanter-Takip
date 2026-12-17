@@ -50,6 +50,8 @@
   const membership=await db.from('workspace_members').select('user_id').eq('user_id',session.user.id).maybeSingle();if(membership.error)throw membership.error;if(!membership.data)throw Error('Bu hesap atölyeye yetkili değil.');
   await claimTab(session.user.id);userId=session.user.id;
   const saved=await LayerOutbox.get(userId);
+  // Preserve pre-upgrade local work before replacing the legacy localStorage cache.
+  if(!saved){const legacy=localStorage.getItem(KEY);if(legacy&&!await LayerOutbox.get(userId+'-legacy-upgrade')){let data;try{data=JSON.parse(legacy);}catch(_){data={raw:legacy};}await LayerOutbox.put(userId+'-legacy-upgrade',{data,createdAt:new Date().toISOString()});}}
   if(saved&&saved.base&&(saved.transaction||saved.blocked||model.diff(saved.base,saved.desired).length)){
    base=saved.base;S=saved.desired;transaction=saved.transaction;blocked=saved.blocked;await media.resolve(S);
   }else{base=null;await refresh(true);}
@@ -70,6 +72,8 @@
  document.addEventListener('click',async event=>{if(!event.target.closest('[data-cloud-signout]'))return;if(window.layerHasUnsyncedChanges()){toast('Çıkıştan önce bekleyen kayıtları tamamla.');return;}await db.auth.signOut();});
  db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){if(channel)db.removeChannel(channel);channel=null;userId=null;base=null;transaction=null;blocked=false;clearTimeout(timer);releaseTabLock?.();releaseTabLock=null;start().catch(e=>say(e.message,true));}});
  document.addEventListener('click',event=>{if(blocked&&!event.target.closest('#layer-conflict')){event.preventDefault();event.stopImmediatePropagation();toast('Önce bekleyen kayıt çakışmasını çöz.');}},true);
+ function recoveryButton(){const row=document.querySelector('.bkp-card .row');if(!row||$('layer-legacy-recovery'))return;const button=document.createElement('button');button.id='layer-legacy-recovery';button.className='sm';button.textContent='Geçiş öncesi cihaz kaydını indir';button.onclick=async()=>{try{const saved=await LayerOutbox.get(userId+'-legacy-upgrade');if(!saved){toast('Bu cihazda eski sürümden kalan kayıt yok.');return;}await download('layer-gecis-oncesi-cihaz-yedegi.json',saved);}catch(e){say(e.message,true);}};row.appendChild(button);}
+ document.addEventListener('click',()=>setTimeout(recoveryButton,0));
  window.addEventListener('beforeunload',event=>{if(window.layerHasUnsyncedChanges()){event.preventDefault();event.returnValue='';}});
  window.addEventListener('online',()=>{flush();refresh().catch(()=>{});});
  window.addEventListener('offline',()=>say('Çevrimdışı · Değişiklikler bu cihazda bekliyor.',true));
@@ -77,4 +81,3 @@
  setInterval(()=>{if(!document.hidden){flush();refresh().catch(()=>{});if(base)media.resolve(S).catch(()=>{});}},30000);
  document.addEventListener('DOMContentLoaded',()=>start().catch(e=>{gate('Bağlantı kurulamadı','<p>İnternet bağlantını kontrol et ve sayfayı tekrar aç. Bekleyen kayıtlar bu cihazda korunur.</p>');say(e.message,true);}));
 })();
-

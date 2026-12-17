@@ -74,4 +74,3 @@ begin
    return private.layer_state();
  else raise exception 'invalid backup action';end if;
 end $$;
-

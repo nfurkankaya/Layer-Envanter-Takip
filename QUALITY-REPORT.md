@@ -1,5 +1,7 @@
 # Layer iyileştirme raporu — 17 Aralık 2026
 
+Bu rapor önceki sürüme aittir. Tek ortak belge ve gömülü görsellerle ilgili sınırlamalar sonraki veri mimarisi geçişiyle giderildi. Güncel durum için [kayıt mimarisi v2 raporuna](DATA-ARCHITECTURE.md) bakınız.
+
 Bu sürüm güvenilir kayıt, görünür geri bildirim ve sade işletme takibine odaklanır. Veritabanı şeması, RLS, kullanıcı kayıtları ve mevcut maliyet hesapları değiştirilmedi.
 
 ## İnceleme ve kararlar
