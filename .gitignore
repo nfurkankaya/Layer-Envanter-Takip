@@ -1,5 +1,6 @@
 node_modules/
 www/
+supabase/.temp/
 *.jks
 *.p12
 *.mobileprovision

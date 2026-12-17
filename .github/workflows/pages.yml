@@ -34,7 +34,7 @@ jobs:
       - name: Stage public web files
         run: |
           mkdir public-site
-          cp index.html features.js cloud.js supabase-config.js studio.css layer.svg manifest.webmanifest sw.js public-site/
+          cp index.html features.js cloud-v2.js sync-model.js sync-storage.js supabase-config.js studio.css layer.svg manifest.webmanifest sw.js public-site/
           cp -r icons public-site/
       - name: Upload static site
         uses: actions/upload-pages-artifact@v3
@@ -58,4 +58,3 @@ jobs:
         uses: actions/deploy-pages@v4
         with:
           artifact_name: layer-pages-${{ github.run_id }}-${{ github.run_attempt }}
-

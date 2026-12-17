@@ -1,0 +1,11 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),sync=require('../sync-model');
+const state=()=>({products:[{id:'a',stock:10,name:'A',price:20},{id:'b',stock:3,name:'B',price:15}],fil:[],orders:[],set:{printers:[]},seq:1,backups:[]});
+test('different records merge without overwriting each other',()=>{const b=state(),l=state(),r=state();l.products[0].name='New';r.products[1].price=25;const x=sync.rebase(b,l,r);assert.equal(x.products[0].name,'New');assert.equal(x.products[1].price,25)});
+test('different fields on the same record merge',()=>{const b=state(),l=state(),r=state();l.products[0].name='New';r.products[0].price=30;const x=sync.rebase(b,l,r);assert.equal(x.products[0].price,30);assert.equal(x.products[0].name,'New')});
+test('stock deltas compose and cannot make stock negative',()=>{const b=state(),l=state(),r=state();l.products[0].stock=8;r.products[0].stock=7;assert.equal(sync.rebase(b,l,r).products[0].stock,5);r.products[0].stock=1;assert.throws(()=>sync.rebase(b,l,r),/stok/)});
+test('same field collision is not silently overwritten',()=>{const b=state(),l=state(),r=state();l.products[0].price=30;r.products[0].price=25;assert.throws(()=>sync.rebase(b,l,r),/Aynı alan/)});
+test('delete versus concurrent edit is rejected',()=>{const b=state(),l=state(),r=state();l.products.shift();r.products[0].name='Changed';assert.throws(()=>sync.rebase(b,l,r),/Silinecek/)});
+test('double approval does not reapply stock deduction',()=>{const b=state();b.orders=[{id:'o',status:'Bekliyor'}];const l=sync.clone(b),r=sync.clone(b);l.orders[0].status='Onaylandı';r.orders[0].status='Onaylandı';l.products[0].stock=8;r.products[0].stock=8;assert.throws(()=>sync.rebase(b,l,r),/Aynı alan/)});
+test('backup data is excluded from ordinary sync',()=>{const b=state(),l=state();l.backups=[{data:{large:'snapshot'}}];assert.deepEqual(sync.diff(b,l),[])});
+test('restore uses absolute stock checks, never stock increments',()=>{const b=state(),l=state();l.products[0].stock=7;assert.equal(sync.diff(b,l,{absolute:true})[0].fields[0].mode,undefined)});
+test('a pending edit after an acknowledged write applies only its own delta',()=>{const sent=state(),desired=state(),server=state();sent.products[0].stock=8;desired.products[0].stock=7;server.products[0].stock=5;assert.equal(sync.rebase(sent,desired,server).products[0].stock,4)});

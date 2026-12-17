@@ -1,5 +1,5 @@
-const cacheName='layer-shell-20261217-1';
-const shell=['./','./index.html','./studio.css?v=5','./features.js?v=18','./cloud.js?v=6','./supabase-config.js','./layer.svg','./manifest.webmanifest','./icons/layer-192.png','./icons/layer-512.png'];
+const cacheName='layer-shell-20261217-2';
+const shell=['./','./index.html','./studio.css?v=6','./features.js?v=19','./cloud-v2.js?v=1','./sync-model.js?v=1','./sync-storage.js?v=1','./supabase-config.js','./layer.svg','./manifest.webmanifest','./icons/layer-192.png','./icons/layer-512.png'];
 const urls=new Set(shell.map(path=>new URL(path,self.registration.scope).href));
 self.addEventListener('install',event=>event.waitUntil(caches.open(cacheName).then(c=>c.addAll(shell))));
 self.addEventListener('message',event=>{if(event.data==='ACTIVATE_UPDATE')self.skipWaiting()});
