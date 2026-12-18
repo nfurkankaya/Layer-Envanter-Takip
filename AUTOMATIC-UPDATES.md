@@ -30,4 +30,6 @@ Otomatik testler: uyumlu paket, bekleyen kayıt/form nedeniyle erteleme, aynı s
 
 Android CI ayrıca bir emülatörde yayınlanan ZIP'i indirip etkinleştirmeyi, localStorage'ın korunmasını ve hazır sinyalinin geri dönüş süresini geçmesini sınar. Gerçek fiziksel telefon testi ve iPhone testi ayrı doğrulamadır.
 
+18 Aralık 2026 doğrulaması: 22 Node testi, iki cihazlı tarayıcı senkronizasyon kontrolü ve 36 ekran kontrolü geçti. Android API 35 emülatöründe iki uygulama testi de geçti; canlı paketi indirme/etkinleştirme, localStorage koruma ve 30 saniyelik hazır sinyali süresi doğrulandı. 50250270644 çalışmasının uygulama raporu başarılıdır; genel iş, sonradan çalıştırılan Cordova bağımlılığının test derlemesinde durdu. Workflow artık yalnızca `:app:connectedDebugAndroidTest` çalıştırır. Fiziksel Android ve iPhone testi yapılmadı.
+
 Kaynaklar: [güncelleme API'si](https://capgo.app/docs/plugins/updater/api/), [geri dönüş koruması](https://capgo.app/docs/live-updates/rollbacks/).
