@@ -49,6 +49,8 @@ dependencies {
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    // Align legacy JDK7/8 transitive test dependencies with the merged Kotlin stdlib.
+    androidTestImplementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
     implementation project(':capacitor-cordova-android-plugins')
 }
