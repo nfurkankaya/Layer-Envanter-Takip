@@ -98,7 +98,7 @@
    history.replaceState(currentRoute(),'');render();
    document.getElementById(field.id)?.focus({preventScroll:true});
  });
- function render(){renderBase();window.LayerManagementUI.decorate(active);document.title='LayerStudio Management · '+(titles[active]||'Genel Bakış');}
+ function render(){renderBase();window.LayerManagementUI.decorate(active);document.title='LayerStudio Management · '+(titles[active]||'Genel Bakış');window.dispatchEvent(new Event('layer:render'));}
  window.render=render;
  /* Claim module navigation before the legacy click handler can redraw its old menu. */
  function showPanel(panel){

@@ -109,4 +109,5 @@ body .sheet .ex{padding:8px;border:1px solid var(--line);border-radius:9px;backg
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
 .crm-card{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;gap:14px;align-items:center;padding:16px 0;border-bottom:1px solid var(--line)}
 .crm-card:last-child{border-bottom:0}.crm-card h3{margin:0;font-size:15px}.crm-card p{margin:5px 0;color:var(--mut);font-size:12px;overflow-wrap:anywhere}.crm-card>div:nth-child(2){display:grid;gap:4px}.crm-card small{color:var(--mut);font-size:11px}.crm-card button{white-space:normal}.feature-modal textarea{width:100%;border:1px solid var(--line);border-radius:8px;padding:10px;color:var(--ink);background:var(--bg);font:inherit}
+.layer-update-card{border-left:3px solid var(--acc)!important;order:-20!important;margin-top:0!important}.layer-update-card p{color:var(--mut);font-size:13px;margin:8px 0 12px}.layer-update-card button{min-height:44px}
 @media(max-width:700px){.crm-card{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.crm-card>button{grid-column:1/-1;min-height:44px}}
