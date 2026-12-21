@@ -207,7 +207,7 @@ document.addEventListener('keydown',event=>{
 <body>
 <div id="cloud-gate" role="dialog" aria-modal="true"></div>
 <aside class="sidebar" id="sidebar" aria-label="Ana menü">
-  <div class="sidebar-brand"><span class="brand-mark"><img src="layer.svg" width="40" height="40" alt=""></span><span class="brand-name">Layer Studio<small>Envanter Takip</small></span></div>
+  <div class="sidebar-brand"><span class="brand-mark"><img src="layer.svg" width="40" height="40" alt=""></span><span class="brand-name">LayerStudio<small>Management · Atölye yönetimi</small></span></div>
   <button class="sidebar-toggle" data-a="sideToggle" aria-expanded="false" aria-label="Yan menüyü aç veya daralt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menüyü daralt</span></button>
   <nav id="nav" class="side-nav" aria-label="Bölümler"></nav>
   <section class="sidebar-categories"><div class="sidebar-heading">Ürün kategorileri</div><div id="side-categories"></div></section>
@@ -937,8 +937,11 @@ input,select{min-height:42px;border-radius:var(--radius-sm);background:var(--car
 @media(max-width:620px){.dashboard-kpis{gap:8px}.dashboard-kpi{min-height:105px;padding:13px}.dashboard-kpi b{font-size:22px}.dashboard-finance>div{padding:11px 12px}.dashboard-finance b{font-size:15px}.dashboard-columns{grid-template-columns:minmax(0,1fr)}.distribution-layout{grid-template-columns:112px minmax(0,1fr);gap:10px}.material-donut{width:112px}.material-donut:before{inset:12px}.filament-grid{grid-template-columns:minmax(0,1fr)}.spool-actions{grid-template-columns:1fr 1fr auto}}
 @media(max-width:420px){.dashboard-kpi{min-height:96px;padding:11px}.dashboard-kpi small{font-size:11px}.dashboard-finance>div{gap:4px;padding:10px}.filament-overview{gap:8px}.filament-overview>article{min-height:92px;padding:12px}.filament-overview b{font-size:21px}.filament-toolbar{align-items:stretch;flex-direction:column;gap:7px}.filament-search{max-width:none}.spool-card{padding:13px}.spool-actions{grid-template-columns:1fr 1fr}.spool-actions button:last-child{grid-column:1/-1}.purchase-forecast{grid-template-columns:1fr}.purchase-forecast>strong{grid-column:auto;grid-row:auto}.grid3{grid-template-columns:minmax(0,1fr)}}
 </style>
-<link rel="stylesheet" href="studio.css?v=6">
-<script src="features.js?v=19"></script>
+<link rel="stylesheet" href="studio.css?v=7">
+<link rel="stylesheet" href="management.css?v=1">
+<script src="management-model.js?v=1"></script>
+<script src="management-ui.js?v=1"></script>
+<script src="features.js?v=20"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-config.js"></script>
 <script src="sync-model.js?v=1"></script>
