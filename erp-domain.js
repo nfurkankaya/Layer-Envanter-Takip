@@ -1,0 +1,37 @@
+(function(root){
+ 'use strict';
+ const money=value=>Math.round(Number(value)*100)/100;
+ function finite(value,label,min=0){const n=Number(value);if(!Number.isFinite(n)||n<min)throw Error(label+' geçersiz');return n;}
+ function integer(value,label,min=0){const n=finite(value,label,min);if(!Number.isInteger(n))throw Error(label+' tam sayı olmalı');return n;}
+ function purchaseReceive(state,purchase,date){
+  if(purchase.receivedAt)throw Error('Bu alış zaten teslim alındı');
+  const qty=finite(purchase.qty,'Miktar',0.001);const price=finite(purchase.unitCost,'Birim maliyet');
+  if(purchase.itemKind==='products'){integer(qty,'Ürün adedi',1);const product=state.products.find(p=>p.id===purchase.itemId);if(!product)throw Error('Ürün bulunamadı');product.stock=finite(product.stock,'Stok')+qty;}
+  else if(purchase.itemKind==='fil'){let spool=state.fil.find(f=>f.id===purchase.itemId);if(!spool&&purchase.newSpool){const spec=purchase.newSpool;if(!spec.brand||!spec.material||!spec.color)throw Error('Yeni makara bilgileri eksik');spool={id:purchase.itemId,brand:spec.brand,material:spec.material,type:spec.material,color:spec.color,tare:finite(spec.tare,'Dara'),weight:qty,left:0,kg:qty/1000,opened:false,criticalAt:150,date,purchaseDate:date};state.fil.push(spool);}if(!spool)throw Error('Makara bulunamadı');const capacity=Number(spool.weight)||Number(spool.kg)*1000||0;if(capacity&&Number(spool.left)+qty>capacity)throw Error('Makara kapasitesi aşılıyor; ayrı makara oluştur');spool.left=finite(spool.left,'Filament')+qty;state.filPurchases.push({id:purchase.id,spoolId:spool.id,brand:spool.brand,material:spool.material||spool.type,cost:money(qty*price),date,supplierId:purchase.supplierId,purchaseId:purchase.id});}
+  else throw Error('Malzeme türü geçersiz');purchase.receivedAt=date;purchase.status='Teslim alındı';
+ }
+ function completeProduction(state,job,input,id,date,cost){
+  if(job.status==='Tamamlandı'||job.completedAt)throw Error('Bu üretim zaten tamamlandı');
+  if(job.status!=='Üretimde'&&job.status!=='Planlandı')throw Error('Üretim durumu geçersiz');
+  const product=state.products.find(p=>p.id===job.productId);if(!product)throw Error('Ürün bulunamadı');
+  const qty=integer(input.qty,'Başarılı adet'),failedQty=integer(input.failedQty,'Fire adedi');if(!qty&&!failedQty)throw Error('Başarılı veya başarısız adet gir');
+  const hours=finite(input.hours,'Baskı süresi'),failedCost=money(finite(input.failedCost,'Fire maliyeti'));
+  const usage=new Map();for(const line of input.materials||[]){const grams=finite(line.grams,'Filament gramajı');if(!grams)continue;if(!line.spoolId)throw Error('Makara seç');usage.set(line.spoolId,(usage.get(line.spoolId)||0)+grams);}
+  const materials=[];for(const [spoolId,grams] of usage){const spool=state.fil.find(f=>f.id===spoolId);if(!spool||amount(spool.left)<grams)throw Error('Yetersiz filament stoğu');materials.push({spoolId,grams,spool});}
+  const printer=state.set.printers.find(p=>p.id===job.printerId&&!p.removedAt);if(job.printerId&&!printer)throw Error('Yazıcı bulunamadı');
+  const components=new Map();for(const extra of product.extras||[]){if(!extra.partId)continue;const part=state.products.find(p=>p.id===extra.partId);if(!part||part===product)throw Error('Ek malzeme kaydı bulunamadı');components.set(part,(components.get(part)||0)+qty);}
+  for(const [part,needed] of components)if(amount(part.stock)<needed)throw Error('Yetersiz ek malzeme: '+part.name);
+  const estimatedUnitCost=money(finite(cost(product),'Tahmini maliyet'));let materialCost=0;let missingMaterialCost=false;for(const m of materials){const purchase=[...state.filPurchases].reverse().find(p=>p.spoolId===m.spoolId&&Number(p.cost)>0);const weight=Number(m.spool.weight)||Number(m.spool.kg)*1000;if(purchase&&weight>0)materialCost+=Number(purchase.cost)*m.grams/weight;else missingMaterialCost=true;}
+  product.stock=finite(product.stock,'Ürün stoğu')+qty;for(const [part,needed] of components)part.stock=amount(part.stock)-needed;for(const m of materials){m.spool.left=money(Number(m.spool.left)-m.grams);m.spool.opened=true;}if(printer)printer.hours=amount(printer.hours)+hours;
+  const rate=(override,fallback)=>override!==undefined&&override!==null&&override!==''?amount(override):amount(fallback);
+  const power=rate(product.watt,printer?.watt),electricRate=rate(product.kwh,state.set.kwh),machineRate=rate(product.amort,printer&&Number(printer.life)>0?amount(printer.price)/Number(printer.life):0);
+  const energyCost=power/1000*hours*electricRate,amortization=machineRate*hours,labor=amount(product.labor)*hours,componentCost=(product.extras||[]).reduce((sum,e)=>sum+amount(e.cost),0)*qty+amount(product.pack)*qty;
+  const measuredCost=missingMaterialCost?null:money(materialCost+energyCost+amortization+labor+componentCost+failedCost);
+  const record={id,jobId:job.id,productId:product.id,productName:product.name,qty,failedQty,durationHours:hours,materialGrams:materials.reduce((sum,m)=>sum+m.grams,0),materials:materials.map(({spool,...m})=>m),actualMaterialCost:missingMaterialCost?null:money(materialCost),energyCost:money(energyCost),machineCost:money(amortization),laborCost:money(labor),componentCost:money(componentCost),recordedProductionCost:measuredCost,recordedUnitCost:measuredCost!==null&&qty?money(measuredCost/qty):null,failedCost,estimatedUnitCost,date,printerId:job.printerId||'',status:'Tamamlandı'};
+  state.production.push(record);job.status='Tamamlandı';job.completedAt=date;job.productionId=id;return record;
+ }
+ const amount=value=>Number.isFinite(Number(value))?Number(value):0;
+ function setPayment(order,delta,method,note){const total=money(finite(order.total,'Sipariş tutarı'));const paid=money(finite(order.paid||0,'Tahsilat'));const change=money(Number(delta));if(!Number.isFinite(change)||change===0||paid+change<0||money(paid+change)>total)throw Error('Tahsilat tutarı bakiyeyi aşıyor');order.paid=money(paid+change);order.payment=order.paid===0?'Bekliyor':order.paid===total?'Ödendi':'Kısmi';order.paymentMethod=method;order.paymentNote=note;}
+ function alerts(state,today){const out=[];for(const p of state.products||[])if(!p.archivedAt&&amount(p.stock)<=amount(p.criticalAt??2))out.push({id:'product:'+p.id,title:p.name,detail:'Kritik ürün stoğu · '+amount(p.stock)+' adet',page:'prod'});for(const f of state.fil||[])if(amount(f.left)<=amount(f.criticalAt??150))out.push({id:'fil:'+f.id,title:[f.brand,f.material||f.type,f.color].filter(Boolean).join(' · '),detail:'Kritik filament · '+amount(f.left)+' g',page:'fil'});for(const c of state.customers||[])if(!c.archivedAt&&c.nextContact&&c.nextContact<=today)out.push({id:'contact:'+c.id,title:c.name,detail:'Müşteri takip tarihi '+c.nextContact,page:'crm'});for(const j of state.productionJobs||[])if(!j.archivedAt&&j.status!=='Tamamlandı'&&j.date&&j.date<today)out.push({id:'job:'+j.id,title:j.name,detail:'Geciken üretim · '+j.date,page:'productionJobs'});for(const p of state.set?.printers||[])if(!p.removedAt&&((p.nextMaintenanceDate&&p.nextMaintenanceDate<=today)||(Number(p.maintenanceInterval)>0&&amount(p.hours)-amount(p.lastMaintenanceHours)>=Number(p.maintenanceInterval))))out.push({id:'printer:'+p.id,title:p.name,detail:'Bakım zamanı geldi',page:'prn'});return out;}
+ const api={money,purchaseReceive,completeProduction,setPayment,alerts};if(typeof module!=='undefined')module.exports=api;else root.LayerERPDomain=api;
+})(typeof window!=='undefined'?window:globalThis);

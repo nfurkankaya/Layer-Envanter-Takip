@@ -7,7 +7,7 @@ const output=path.resolve('www');
 if(path.dirname(output)!==process.cwd()||fs.existsSync(output)&&fs.lstatSync(output).isSymbolicLink())throw Error('Unsafe output directory');
 fs.rmSync(output,{recursive:true,force:true});
 fs.mkdirSync('www',{recursive:true});
-for(const path of ['management-model.js','management-ui.js','crm.js','erp-planning.js','management.css','features.js','studio.css','cloud-v2.js','sync-model.js','sync-storage.js','supabase-config.js','layer.svg','icons','manifest.webmanifest','sw.js'])fs.cpSync(path,'www/'+path,{recursive:true});
+for(const path of ['management-model.js','management-ui.js','crm.js','erp-domain.js','erp-planning.js','erp-operations.js','management.css','features.js','studio.css','cloud-v2.js','sync-model.js','sync-storage.js','supabase-config.js','layer.svg','icons','manifest.webmanifest','sw.js'])fs.cpSync(path,'www/'+path,{recursive:true});
 buildSync({entryPoints:['scripts/bridge.js'],bundle:true,minify:true,outfile:'www/native.js',platform:'browser',define:{__LAYER_RUNTIME__:JSON.stringify(runtime),__LAYER_BUNDLE__:JSON.stringify(version)}});
 fs.writeFileSync('www/layer-build.json',JSON.stringify({runtime,version}));
 fs.writeFileSync('www/index.html',fs.readFileSync('index.html','utf8').replace('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>','<script src="native.js"></script>'));

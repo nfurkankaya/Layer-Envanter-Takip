@@ -9,3 +9,9 @@ window.shareLayerBackup=async(name,blob)=>{
   const file=await Filesystem.writeFile({path:name,data:await blob.text(),directory:Directory.Cache,encoding:Encoding.UTF8});
   await Share.share({title:'Layer yedeği',files:[file.uri]});
 };
+window.shareLayerBinary=async(name,blob)=>{
+ const safeName=String(name).replace(/[^a-zA-Z0-9._-]/g,'_');
+ const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(blob);});
+ const file=await Filesystem.writeFile({path:safeName,data,directory:Directory.Cache});
+ await Share.share({title:'Layer model dosyası',files:[file.uri]});
+};

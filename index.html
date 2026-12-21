@@ -463,7 +463,7 @@ function gridHtml(list,act){
       const status=stock<=0?'Stokta yok':stock+' adet';
       return '<button type="button" class="product-entry" data-a="edit" data-id="'+esc(product.id)+'">'+img(product)+
         '<span class="product-copy"><strong>'+esc(product.name)+'</strong><span class="product-category">'+esc(product.cat||'Kategorisiz')+'</span><span class="product-price">'+fmt(num(product.price))+'</span></span>'+
-        '<span class="product-stock '+(stock<=0?'sold-out':stock<=2?'low-stock':'')+'">'+esc(status)+'</span></button>';
+        '<span class="product-stock '+(stock<=0?'sold-out':stock<=num(product.criticalAt??2)?'low-stock':'')+'">'+esc(status)+'</span></button>';
     }).join('')+'</div>';
   }
   return '<div class="sg"><div class="grid3">'+list.map(function(p){var st=num(p.stock);
@@ -558,6 +558,14 @@ function parts(p){
 function pendN(){return S.baskets.filter(function(b){return b.status==='pend'}).length}
 function iconSvg(name){
   var paths={
+    bell:'<path d="M5 18h14l-2-3V9a5 5 0 0 0-10 0v6zM10 21h4"/>',
+    purchase:'<path d="M3 5h18v10H3zM7 15v5h10v-5M8 9h8m-4-3v6"/>',
+    arrows:'<path d="M3 7h16l-4-4m4 4-4 4M21 17H5l4-4m-4 4 4 4"/>',
+    tag:'<path d="M3 3h8l10 10-8 8L3 11z"/><circle cx="7.5" cy="7.5" r="1"/>',
+    file:'<path d="M5 3h9l5 5v13H5zM14 3v6h5M8 13h8M8 17h8"/>',
+    wrench:'<path d="M14 6a5 5 0 0 0-6 6L3 17l4 4 5-5a5 5 0 0 0 6-6l-3 3-3-3z"/>',
+    wallet:'<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 8h18M15 12h6v5h-6z"/><circle cx="16.5" cy="14.5" r=".5"/>',
+    report:'<path d="M5 3h14v18H5zM8 8h8M8 12h8M8 16h4"/>',
     calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 2v6M17 2v6M3 11h18M8 15h2m4 0h2m-8 3h2"/>',
     people:'<circle cx="9" cy="8" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5"/>',
     truck:'<path d="M3 5h12v12H3zM15 9h4l3 4v4h-7M6 17v2m13-2v2"/><circle cx="7" cy="19" r="2"/><circle cx="18" cy="19" r="2"/>',
@@ -593,7 +601,7 @@ function render(){
 }
 function pcat(p){return p.cat||'Kategorisiz'}
 function vProd(){
-  var l=S.products.filter(function(p){return (!window.productStockFilter||(window.productStockFilter==='low'?num(p.stock)<=2:window.productStockFilter==='out'?num(p.stock)<=0:num(p.stock)>0))&&p.name.toLocaleLowerCase("tr").indexOf(q.toLocaleLowerCase("tr"))>-1&&(cf==='all'||pcat(p)===cf)}).sort(function(a,b){
+  var l=S.products.filter(function(p){return (!window.productStockFilter||(window.productStockFilter==='low'?num(p.stock)<=num(p.criticalAt??2):window.productStockFilter==='out'?num(p.stock)<=0:num(p.stock)>0))&&p.name.toLocaleLowerCase("tr").indexOf(q.toLocaleLowerCase("tr"))>-1&&(cf==='all'||pcat(p)===cf)}).sort(function(a,b){
     const sort=window.productSort||'default';
     if(sort==='az'||sort==='za')return a.name.localeCompare(b.name,'tr',{numeric:true})*(sort==='az'?1:-1);
     if(sort==='price-up'||sort==='price-down')return (num(a.price)-num(b.price))*(sort==='price-up'?1:-1);
@@ -601,7 +609,7 @@ function vProd(){
     return Number(num(a.stock)<=0)-Number(num(b.stock)<=0);
   });
   var bar='<div class="row sp" style="margin-top:6px"><button class="sm" data-x="categories">'+iconSvg('filter')+' Kategoriler</button><small style="color:var(--mut)">'+(cf==='all'?'Tümü':esc(cf))+' · '+l.length+' ürün</small>'+''+viewSwitch('prod')+'</div>';
-  var controls='<div class="product-filters"><label>Stok durumu<select id="product-stock-filter">'+opt([['','Tüm ürünler'],['low','Az stok (2 veya daha az)'],['out','Stokta yok'],['available','Stokta var']],window.productStockFilter||'')+'</select></label><label>Sıralama<select id="product-sort">'+opt([['default','Varsayılan'],['az','Ad (A–Z)'],['za','Ad (Z–A)'],['stock-up','Stok (azdan çoğa)'],['stock-down','Stok (çoktan aza)'],['price-up','Fiyat (düşükten yükseğe)'],['price-down','Fiyat (yüksekten düşüğe)']],window.productSort||'default')+'</select></label></div>';
+  var controls='<div class="product-filters"><label>Stok durumu<select id="product-stock-filter">'+opt([['','Tüm ürünler'],['low','Kritik stok'],['out','Stokta yok'],['available','Stokta var']],window.productStockFilter||'')+'</select></label><label>Sıralama<select id="product-sort">'+opt([['default','Varsayılan'],['az','Ad (A–Z)'],['za','Ad (Z–A)'],['stock-up','Stok (azdan çoğa)'],['stock-down','Stok (çoktan aza)'],['price-up','Fiyat (düşükten yükseğe)'],['price-down','Fiyat (yüksekten düşüğe)']],window.productSort||'default')+'</select></label></div>';
   return '<div>'+bar+controls+(!S.products.length?'<div class="empty">Henüz ürün yok.<br>Sağ alttaki + ile ilk ürününü ekle.</div>':l.length?gridHtml(l,'edit'):'<div class="empty">Eşleşen ürün yok.</div>')+'</div>';
 }
 /* ---- sepetler ---- */
@@ -940,17 +948,19 @@ input,select{min-height:42px;border-radius:var(--radius-sm);background:var(--car
 @media(max-width:420px){.dashboard-kpi{min-height:96px;padding:11px}.dashboard-kpi small{font-size:11px}.dashboard-finance>div{gap:4px;padding:10px}.filament-overview{gap:8px}.filament-overview>article{min-height:92px;padding:12px}.filament-overview b{font-size:21px}.filament-toolbar{align-items:stretch;flex-direction:column;gap:7px}.filament-search{max-width:none}.spool-card{padding:13px}.spool-actions{grid-template-columns:1fr 1fr}.spool-actions button:last-child{grid-column:1/-1}.purchase-forecast{grid-template-columns:1fr}.purchase-forecast>strong{grid-column:auto;grid-row:auto}.grid3{grid-template-columns:minmax(0,1fr)}}
 </style>
 <link rel="stylesheet" href="studio.css?v=7">
-<link rel="stylesheet" href="management.css?v=4">
+<link rel="stylesheet" href="management.css?v=5">
 <script src="management-model.js?v=2"></script>
-<script src="management-ui.js?v=2"></script>
+<script src="management-ui.js?v=3"></script>
 <script src="crm.js?v=2"></script>
-<script src="erp-planning.js?v=2"></script>
-<script src="features.js?v=23"></script>
+<script src="erp-domain.js?v=1"></script>
+<script src="erp-planning.js?v=3"></script>
+<script src="erp-operations.js?v=1"></script>
+<script src="features.js?v=24"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-config.js"></script>
-<script src="sync-model.js?v=2"></script>
-<script src="sync-storage.js?v=1"></script>
-<script src="cloud-v2.js?v=3"></script>
+<script src="sync-model.js?v=3"></script>
+<script src="sync-storage.js?v=2"></script>
+<script src="cloud-v2.js?v=4"></script>
 <script>
 if('serviceWorker' in navigator&&location.protocol==='https:'&&!window.Capacitor?.isNativePlatform()){
   let updateRequested=false;

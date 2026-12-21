@@ -1,5 +1,5 @@
 const cacheName='layer-shell-management-3';
-const shell=['./','./index.html','./management.css?v=4','./management-model.js?v=2','./management-ui.js?v=2','./crm.js?v=2','./erp-planning.js?v=2','./studio.css?v=7','./features.js?v=23','./cloud-v2.js?v=3','./sync-model.js?v=2','./sync-storage.js?v=1','./supabase-config.js','./layer.svg','./manifest.webmanifest','./icons/layer-192.png','./icons/layer-512.png'];
+const shell=['./','./index.html','./management.css?v=5','./management-model.js?v=2','./management-ui.js?v=3','./crm.js?v=2','./erp-domain.js?v=1','./erp-planning.js?v=3','./erp-operations.js?v=1','./studio.css?v=7','./features.js?v=24','./cloud-v2.js?v=4','./sync-model.js?v=3','./sync-storage.js?v=2','./supabase-config.js','./layer.svg','./manifest.webmanifest','./icons/layer-192.png','./icons/layer-512.png'];
 const urls=new Set(shell.map(path=>new URL(path,self.registration.scope).href));
 self.addEventListener('install',event=>event.waitUntil(caches.open(cacheName).then(c=>c.addAll(shell.map(path=>new Request(path,{cache:'reload'}))))));
 self.addEventListener('message',event=>{if(event.data==='ACTIVATE_UPDATE')self.skipWaiting()});
