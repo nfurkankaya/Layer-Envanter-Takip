@@ -148,3 +148,12 @@ body[data-management-page=reports] #view .row{display:flex;flex-wrap:wrap;gap:8p
 .fil-option>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fil-no-results,.product-fil-note{display:block;color:var(--mut);font-size:12px;padding:5px 0}
 @media(max-width:480px){.product-fil-head,.product-fil-row{grid-template-columns:1rem minmax(0,1fr) 3.4rem 3.7rem;gap:4px}.product-fil-picker>summary{font-size:12px;padding:4px}.product-fil-row input{font-size:12px}.fil-picker-panel{width:min(280px,calc(100vw - 56px))}}
+.product-fil-head,.product-fil-row{grid-template-columns:1.3rem minmax(0,1fr) 4.2rem 5rem 2.1rem}
+.product-fil-add{margin:7px 0;min-height:40px}
+.product-fil-remove{min-width:0;min-height:40px;padding:0;font-size:20px;color:var(--mut);background:transparent;border:0}
+.product-fil-remove:disabled{visibility:hidden}
+.spool-color{box-shadow:none!important}
+@media(max-width:480px){.product-fil-head,.product-fil-row{grid-template-columns:.9rem minmax(0,1fr) 3.1rem 3.5rem 1.8rem;gap:4px}.product-fil-remove{font-size:19px}}
+.fil-color-controls{display:flex;gap:6px;align-items:center}
+.fil-color-controls input[type=color]{flex:0 0 42px;width:42px;height:44px;padding:3px;cursor:pointer}
+.fil-color-controls input:not([type=color]){min-width:0}

@@ -262,13 +262,13 @@ function spoolResults(selected,query){
   const choices=S.fil.filter(f=>num(f.left)>0&&words.every(word=>normalize(spoolLabel(f)).includes(word)))
     .sort((a,b)=>spoolLabel(a).localeCompare(spoolLabel(b),'tr'));
   return '<button type="button" class="fil-option" data-spool-choice="" aria-pressed="'+String(!selected)+'">Elle gir / seçim yok</button>'+
-    (choices.length?choices.map(f=>'<button type="button" class="fil-option" data-spool-choice="'+esc(f.id)+'" aria-pressed="'+String(f.id===selected)+'">'+dot(f.color)+'<span>'+esc(spoolLabel(f))+'</span></button>').join(''):'<small class="fil-no-results">Uygun filament bulunamadı.</small>');
+    (choices.length?choices.map(f=>'<button type="button" class="fil-option" data-spool-choice="'+esc(f.id)+'" aria-pressed="'+String(f.id===selected)+'">'+dot(f.color,f.colorHex)+'<span>'+esc(spoolLabel(f))+'</span></button>').join(''):'<small class="fil-no-results">Uygun filament bulunamadı.</small>');
 }
 function filamentRow(s,k){
   const f=S.fil.find(f=>f.id===s.filId);
   const label=f?spoolLabel(f):s.filId?(s.name||'Kayıtlı filament'):'Filament seç';
   const manual=!s.filId||!f||spoolRate(f)==='';
-  return '<div class="product-fil-row"><span class="fil-number">'+(k+1)+'</span><details class="product-fil-picker" data-k="'+k+'"><summary aria-label="Renk '+(k+1)+' filament seç">'+(f?dot(f.color):'')+'<span>'+esc(label)+'</span></summary><div class="fil-picker-panel"><input type="search" data-spool-search aria-label="Filament ara" placeholder="Marka veya renk ara" autocomplete="off"><div class="fil-options"></div></div></details><input type="number" min="0" step="any" inputmode="decimal" data-sl="gram" data-k="'+k+'" aria-label="Renk '+(k+1)+' kullanılan gram" placeholder="g" value="'+esc(s.gram??'')+'"><input type="number" min="0" step="any" inputmode="decimal" data-sl="kg" data-k="'+k+'" aria-label="Renk '+(k+1)+' kg fiyatı" placeholder="₺/kg" value="'+esc(s.kg??'')+'" '+(manual?'':'readonly')+'></div>';
+  return '<div class="product-fil-row"><span class="fil-number">'+(k+1)+'</span><details class="product-fil-picker" data-k="'+k+'"><summary aria-label="Renk '+(k+1)+' filament seç">'+(f?dot(f.color,f.colorHex):'')+'<span>'+esc(label)+'</span></summary><div class="fil-picker-panel"><input type="search" data-spool-search aria-label="Filament ara" placeholder="Marka veya renk ara" autocomplete="off"><div class="fil-options"></div></div></details><input type="number" min="0" step="any" inputmode="decimal" data-sl="gram" data-k="'+k+'" aria-label="Renk '+(k+1)+' kullanılan gram" placeholder="g" value="'+esc(s.gram??'')+'"><input type="number" min="0" step="any" inputmode="decimal" data-sl="kg" data-k="'+k+'" aria-label="Renk '+(k+1)+' kg fiyatı" placeholder="₺/kg" value="'+esc(s.kg??'')+'" '+(manual?'':'readonly')+'><button type="button" class="product-fil-remove" data-a="fil-row-remove" data-i="'+k+'" aria-label="Renk '+(k+1)+' kaldır" '+(draft.fils.length===1?'disabled':'')+'>×</button></div>';
 }
 document.addEventListener('toggle',function(ev){
   const picker=ev.target;
@@ -280,6 +280,9 @@ document.addEventListener('toggle',function(ev){
 },true);
 document.addEventListener('input',function(ev){
   const search=ev.target;
+  if(search.matches('[data-hex-target]')){
+    const field=document.getElementById(search.dataset.hexTarget);if(field)field.value=search.value;return;
+  }
   if(!search.matches('[data-spool-search]')||!draft)return;
   const picker=search.closest('.product-fil-picker');
   picker.querySelector('.fil-options').innerHTML=spoolResults(draft.fils[+picker.dataset.k].filId,search.value);
@@ -415,7 +418,9 @@ document.addEventListener('click',function(ev){
   var a=t.dataset.a,i=+t.dataset.i,id=t.dataset.id;
   if(a==='tab'){tab=t.dataset.v;render();window.scrollTo(0,0)}
   else if(a==='new'){isNew=true;draft={id:uid(),name:'',type:'uretim',stock:1,price:'',fil:'',gram:'',kg:'',alis:'',extras:[],photo:'',h:'',m:'',printer:(activePrinters()[0]||{}).id||''};drawSheet()}
-  else if(a==='edit'){isNew=false;draft=JSON.parse(JSON.stringify(byId(id)));drawSheet()}
+  else if(a==='edit'){isNew=false;draft=JSON.parse(JSON.stringify(byId(id)));if(Array.isArray(draft.fils))draft.fils=draft.fils.filter(s=>s.filId||s.name||s.color||num(s.kg)||num(s.gram));drawSheet()}
+  else if(a==='fil-row-add'&&draft){draft.fils.push({});redraw()}
+  else if(a==='fil-row-remove'&&draft){if(draft.fils.length>1){draft.fils.splice(i,1);redraw()}}
   else if(a==='pickph')$('file').click();
   else if(a==='close'||a==='closeI'){draft=null;$('sheet').innerHTML=''}
   else if(a==='addx'){draft.extras.push({name:'',cost:''});var y=document.querySelector('.sheet').scrollTop;drawSheet();document.querySelector('.sheet').scrollTop=y}
@@ -484,7 +489,22 @@ var NT=['Pirinç','Paslanmaz çelik','Sertleştirilmiş çelik','Bakır (yüksek
 var CAT=[['Bambu Lab A1 Mini',80,0.4,'Paslanmaz çelik',1],['Bambu Lab A1',100,0.4,'Paslanmaz çelik',0],['Bambu Lab P1S',105,0.4,'Paslanmaz çelik',1],['Bambu Lab P1P',105,0.4,'Paslanmaz çelik',0],['Bambu Lab X1 Carbon',105,0.4,'Sertleştirilmiş çelik',1],['Creality K1',100,0.4,'Pirinç',1],['Creality K1 Max',120,0.4,'Pirinç',0],['Creality Ender 3 V1',94,0.4,'Pirinç',1],['Creality Ender 3 V2',91,0.4,'Pirinç',1],['Creality Ender 3 V3 SE',125,0.4,'Pirinç',0],['Creality CR-10S Pro',117,0.4,'Pirinç',1],['Anet A8',56,0.4,'Pirinç',1],['Prusa i3 MK3',82,0.4,'Pirinç',1],['Prusa MK4',120,0.4,'Pirinç',0],['Anycubic Kobra 2',110,0.4,'Pirinç',0],['Elegoo Neptune 4',120,0.4,'Pirinç',0],['Raise3D Pro2',190,0.4,'Pirinç',1],['Voron 2.4 (ABS)',200,0.4,'Pirinç',0]];
 function net(p,x){return num(x)/(1+num(p.vat)/100)}
 function opt(a,sel){return a.map(function(x){return '<option value="'+esc(x[0])+'"'+(String(x[0])===String(sel)?' selected':'')+'>'+esc(x[1])+'</option>'}).join('')}
-function dot(c){return '<span style="display:inline-block;width:14px;height:14px;border-radius:50%;border:1px solid var(--line);vertical-align:-2px;background:'+(FC[c]||'#888')+'"></span>'}
+function filamentSwatch(color,customHex){
+  const hex=value=>/^#[0-9a-f]{6}$/i.test(String(value||'').trim());
+  if(hex(customHex))return customHex.trim();
+  if(hex(color))return color.trim();
+  const normalize=value=>String(value||'').toLocaleLowerCase('tr').normalize('NFD').replace(/\p{M}/gu,'').replace(/ı/g,'i').trim();
+  const name=normalize(color);
+  const aliases={'black':'#111111','white':'#f5f5f5','red':'#d32f2f','blue':'#1976d2','green':'#388e3c','yellow':'#fbc02d','orange':'#f57c00','brown':'#6d4c41','purple':'#7b1fa2','pink':'#ec6fa7','grey':'#888888','gray':'#888888','silver':'#b0b7bd','gold':'#c9a227','krem':'#f3e9d2','seffaf':'#e8eef0','dogal':'#e8eef0','cok renkli':'linear-gradient(90deg,#d32f2f,#fbc02d,#388e3c,#1976d2)','gokkusagi':'linear-gradient(90deg,#d32f2f,#fbc02d,#388e3c,#1976d2)','haki':'#6b6b2f','zeytin':'#6b6b2f','mint':'#7fd8b6','bakir':'#b87333','bronz':'#a97142','gul kurusu':'#bd7184','antrasit':'#383e42','fildisi':'#fffff0','ivory':'#fffff0','navy':'#1a237e','teal':'#008080','lavender':'#c3a6e0','bej':'#d7c4a3'};
+  const palette=Object.assign(Object.create(null),aliases);
+  for(const [key,value] of Object.entries(FC))palette[normalize(key)]=value;
+  if(palette[name])return palette[name];
+  const keys=Object.keys(palette).sort((a,b)=>b.length-a.length);
+  const words=' '+name.replace(/[^a-z0-9]+/g,' ')+' ';
+  const match=keys.find(key=>words.includes(' '+key.replace(/[^a-z0-9]+/g,' ').trim()+' '));
+  return match?palette[match]:'repeating-linear-gradient(135deg,#aaa 0 4px,#ddd 4px 8px)';
+}
+function dot(c,customHex){return '<span style="display:inline-block;width:14px;height:14px;border-radius:50%;border:1px solid var(--line);vertical-align:-2px;background:'+filamentSwatch(c,customHex)+'"></span>'}
 function parts(p){
   var o={fil:0,el:0,lab:0,am:0,wa:0,pack:num(p.pack),alis:0};
   if(p.type==='uretim'){
@@ -523,7 +543,7 @@ function vFil(){
   var h='<div class="stat"><small>Toplam filament stoğu</small><b>'+(tot/1000).toFixed(2)+' kg · '+fmt(val)+'</b></div>';
   h+='<div class="box"><h2>Filament ekle</h2><div class="g2"><div><label>Çeşit</label><select id="fty">'+opt(FT.map(function(x){return [x,x]}),'PLA')+'</select></div><div><label>Renk</label><select id="fco">'+opt(Object.keys(FC).map(function(x){return [x,x]}),'Siyah')+'</select></div><div><label>Kilogram fiyatı (₺/kg)</label><input id="fkg" type="number" step="any"></div><div><label>Bobin ağırlığı (gram)</label><input id="fwt" type="number" value="1000"></div><div><label>Alış tarihi</label><input id="fdt" type="date" value="'+new Date().toISOString().slice(0,10)+'"></div></div><button class="pri" data-a="addfil">Stoğa ekle</button></div>';
   if(!S.fil.length)return h+'<div class="empty">Henüz filament yok.</div>';
-  return h+'<div class="box"><h2>Bobinlerim</h2>'+S.fil.map(function(f,i){return '<div class="line"><div class="grow">'+dot(f.color)+' <b>'+esc(f.type)+'</b> · '+esc(f.color)+'<br><small style="color:var(--mut)">'+fmt(num(f.kg))+' / kg · '+esc(f.date)+'</small></div><div style="width:88px"><label>Kalan (g)</label><input type="number" data-fl="left" data-i="'+i+'" value="'+esc(f.left)+'"></div><button class="sm dan" data-a="rmfil" data-i="'+i+'">Sil</button></div>'}).join('')+'</div>';
+  return h+'<div class="box"><h2>Bobinlerim</h2>'+S.fil.map(function(f,i){return '<div class="line"><div class="grow">'+dot(f.color,f.colorHex)+' <b>'+esc(f.type)+'</b> · '+esc(f.color)+'<br><small style="color:var(--mut)">'+fmt(num(f.kg))+' / kg · '+esc(f.date)+'</small></div><div style="width:88px"><label>Kalan (g)</label><input type="number" data-fl="left" data-i="'+i+'" value="'+esc(f.left)+'"></div><button class="sm dan" data-a="rmfil" data-i="'+i+'">Sil</button></div>'}).join('')+'</div>';
 }
 function vPrn(){
   var h='<div class="box"><h2>Elektrik birim fiyatı</h2><label>₺ / kWh</label><input type="number" step="0.01" data-s="kwh" value="'+esc(S.set.kwh)+'"></div>';
@@ -717,8 +737,8 @@ function drawSheet(){
   var d=draft;if(!d){$('sheet').innerHTML='';return}
   var pr=prn(d);
   if(d.kwh===undefined)d.kwh=S.set.kwh;if(d.qty===undefined)d.qty=1;if(d.vat===undefined)d.vat=isNew?20:0;if(d.mode===undefined)d.mode='unit';
-  if(!d.fils){d.fils=[{filId:'',name:d.fil||'',kg:d.kg||'',gram:d.gram||'',color:''},{},{},{}]}
-  while(d.fils.length<4)d.fils.push({});
+  if(!d.fils){d.fils=[{filId:'',name:d.fil||'',kg:d.kg||'',gram:d.gram||'',color:''}]}
+  if(!d.fils.length)d.fils.push({});
   if(d.type==='uretim'&&d.watt===undefined&&pr){d.watt=pr.watt;d.amort=num(pr.life)>0?+(num(pr.price)/num(pr.life)).toFixed(2):0}
   function F(l,f,t){return '<div><label>'+l+'</label><input type="'+(t||'number')+'" step="any" data-f="'+f+'" value="'+esc(d[f]==null?'':d[f])+'"></div>'}
   var h='<div class="sheet"><div class="bar"><button data-a="close">‹ Geri</button><b>'+(isNew?'Yeni ürün':'Ürün')+'</b><button class="pri" data-a="saveP">Kaydet</button></div><div class="body">'+
@@ -726,7 +746,7 @@ function drawSheet(){
    '<div style="margin-bottom:10px"><label>Ürün adı</label><input data-f="name" value="'+esc(d.name)+'"></div>'+
    '<div class="g2"><div><label>Kategori</label><select data-f="cat">'+opt([['','Kategori seç']].concat(CATS.map(function(c){return [c,c]})),d.cat||'')+'</select></div><div><label>Tür</label><select data-f="type"><option value="uretim"'+(d.type==='uretim'?' selected':'')+'>Kendi üretimim</option><option value="alis"'+(d.type==='alis'?' selected':'')+'>Satın aldım</option></select></div>'+F('Elimdeki adet','stock')+'</div>';
   if(d.type==='uretim'){
-    h+='<h2>Filamentler (en fazla 4 renk)</h2><div class="product-fil-head"><span></span><span>Marka / renk</span><span>Gram</span><span>₺/kg</span></div>'+d.fils.map(filamentRow).join('')+
+    h+='<h2>Filamentler</h2><div class="product-fil-head"><span></span><span>Marka / renk</span><span>Gram</span><span>₺/kg</span><span></span></div>'+d.fils.map(filamentRow).join('')+'<button type="button" class="sm product-fil-add" data-a="fil-row-add">+ Filament ekle</button>'+
      '<small class="product-fil-note">'+(isNew?'Başlangıç stoğu varsa seçilen makara gramajı kaydedince düşülür.':'Ürün reçetesi düzenlenir; yeni tüketim üretim kaydından girilir.')+'</small>'+
      '<h2 style="margin-top:14px">Baskı ve işçilik</h2><div class="g2"><div><label>3D yazıcı</label><select data-f="printer">'+(activePrinters(d.printer).length?opt(activePrinters(d.printer).map(function(x){return [x.id,x.name]}),d.printer):'<option value="">Önce Yazıcı sekmesinden ekle</option>')+'</select></div>'+F('Yazıcı gücü (watt)','watt')+F('Baskı süresi (saat, toplam)','h')+F('Elektrik (₺/kWh)','kwh')+F('Üretim adedi','qty')+F('İşçilik (₺/saat)','labor')+F('Amortisman (₺/saat)','amort')+F('Paketleme + kargo (₺/adet)','pack')+F('Fire payı (%)','waste')+'</div><small style="color:var(--mut)">Gram ve süre, partideki tüm parçalar içindir; maliyet üretim adedine bölünür.</small>';
   }else{
@@ -998,14 +1018,14 @@ input,select{min-height:42px;border-radius:var(--radius-sm);background:var(--car
 @media(max-width:420px){.dashboard-kpi{min-height:96px;padding:11px}.dashboard-kpi small{font-size:11px}.dashboard-finance>div{gap:4px;padding:10px}.filament-overview{gap:8px}.filament-overview>article{min-height:92px;padding:12px}.filament-overview b{font-size:21px}.filament-toolbar{align-items:stretch;flex-direction:column;gap:7px}.filament-search{max-width:none}.spool-card{padding:13px}.spool-actions{grid-template-columns:1fr 1fr}.spool-actions button:last-child{grid-column:1/-1}.purchase-forecast{grid-template-columns:1fr}.purchase-forecast>strong{grid-column:auto;grid-row:auto}.grid3{grid-template-columns:minmax(0,1fr)}}
 </style>
 <link rel="stylesheet" href="studio.css?v=7">
-<link rel="stylesheet" href="management.css?v=7">
+<link rel="stylesheet" href="management.css?v=8">
 <script src="management-model.js?v=3"></script>
 <script src="management-ui.js?v=4"></script>
 <script src="crm.js?v=3"></script>
 <script src="erp-domain.js?v=2"></script>
 <script src="erp-planning.js?v=4"></script>
 <script src="erp-operations.js?v=2"></script>
-<script src="features.js?v=25"></script>
+<script src="features.js?v=26"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-config.js"></script>
 <script src="sync-model.js?v=3"></script>
