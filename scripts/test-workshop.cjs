@@ -33,6 +33,20 @@ test('known failed-only print costs increase actual unit cost and default propos
 const start='2026-12-21T10:00:00Z',finish='2026-12-21T12:00:00Z';
 function report(state,at,extra={}){return {state,task:'Figür.3mf',taskId:'123',percent:state==='FINISH'?100:10,reportedAt:at,...extra}}
 function armed(){const state=fixture();W.arm(state,state.productionJobs[0],'Figür.3mf',start);return state}
+test('cloud device list excludes access codes and rejects mismatched progress',()=>{
+ const [device]=W.cloudDevices({devices:[{dev_id:'serial123',name:'P2S',online:true,print_status:'RUNNING',print_job:'123',dev_access_code:'private'}]});
+ assert.equal(device.dev_access_code,undefined);
+ assert.equal(W.cloudReport(device,{task_id:'other',progress:60},finish).percent,null);
+ assert.equal(W.cloudReport({...device,online:false},null,finish).state,'OFFLINE');
+});
+test('cloud history completes a matching armed task once and ignores unrelated tasks',()=>{
+ const s=armed(),r={source:'cloud',state:'FINISH',reportedAt:finish};
+ const t={deviceId:'serial123',id:'987',title:'Figür.3mf',status:2,startTime:start,endTime:finish};
+ assert.equal(W.applyCloudTasks(s,'printer','serial123',r,[{...t,deviceId:'other'}],D),null);
+ const record=W.applyCloudTasks(s,'printer','serial123',r,[t],D);
+ assert.equal(record.source,'Bambu Cloud');assert.equal(s.products[0].stock,6);assert.equal(s.fil[0].left,920);
+ assert.equal(W.applyCloudTasks(s,'printer','serial123',r,[t],D),null);assert.equal(s.production.length,1);
+});
 test('Bambu success requires observed matching running task and deducts planned material once',()=>{
  const s=armed();assert.deepEqual(s.productionJobs[0].bambuAutomation.materials,[{spoolId:'f',grams:80}]);
  assert.equal(W.processReport(s,'printer',report('FINISH',finish),'session',D),null);assert.equal(s.products[0].stock,2);
@@ -80,3 +94,4 @@ test('bridge retry after a lost acknowledgement does not replay stock deduction'
  await commitReport(db,'printer',report('FINISH',finish),'session');
  assert.equal(remote.production.length,1);assert.equal(remote.products[0].stock,6);assert.equal(remote.fil[0].left,920);assert.equal(applies,1);
 });
+

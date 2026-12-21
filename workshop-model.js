@@ -79,6 +79,40 @@
    result.source='Bambu Lab';result.materialSource='Planlanan reçete';result.durationSource='Gözlemlenen süre';result.bambuTask=report.task;plan.enabled=false;return result;
   }catch(error){job.bambuReview=String(error.message||error);plan.enabled=false;return null;}
  }
+ function cloudDevices(value){
+  if(!Array.isArray(value?.devices))throw Error('Bambu cihaz listesi okunamadı');
+  return value.devices.filter(x=>/^[A-Za-z0-9_-]{6,80}$/.test(String(x.dev_id||''))).map(x=>({serial:String(x.dev_id),name:String(x.name||x.dev_name||'Bambu yazıcı').slice(0,100),model:String(x.dev_product_name||x.dev_model_name||'').slice(0,80),online:typeof x.online==='boolean'?x.online:typeof x.dev_online==='boolean'?x.dev_online:null,status:String(x.print_status||'').slice(0,40),taskId:String(x.print_job??'').slice(0,100)}));
+ }
+ function cloudReport(device,print,now){
+  const online=device.online??(typeof print?.dev_online==='boolean'?print.dev_online:null);
+  const labels={RUNNING:'RUNNING',PRINTING:'RUNNING',PREPARE:'PREPARE',PREPARING:'PREPARE',PAUSE:'PAUSE',PAUSED:'PAUSE',SUCCESS:'FINISH',FINISH:'FINISH',FINISHED:'FINISH',FAILED:'FAILED',FAIL:'FAILED',IDLE:'IDLE',OFFLINE:'OFFLINE',SLICING:'SLICING'};
+  const printId=String(print?.task_id??''),bindId=String(device.taskId??'');
+  const details=print&&(!bindId||!printId||bindId===printId)?print:null;
+  const state=online===false?'OFFLINE':labels[String(details?.task_status??device.status??'').toUpperCase()]||labels[String(device.status||'').toUpperCase()]||'UNKNOWN';
+  const raw=details?.progress,progress=raw!==null&&raw!==undefined&&raw!==''&&Number.isFinite(Number(raw))&&Number(raw)>=0&&Number(raw)<=100?Number(raw):null;
+  return {source:'cloud',online,state,task:String(details?.task_name??'').slice(0,240),taskId:bindId||printId,percent:progress,remainingMinutes:null,nozzle:null,bed:null,reportedAt:now};
+ }
+ function applyCloudTasks(state,printerId,serial,report,tasks,domain){
+  const printer=state.set?.printers?.find(p=>p.id===printerId&&!p.removedAt);if(!printer)throw Error('Yazıcı bulunamadı');
+  printer.bambuCloudTelemetry=report;
+  const jobs=active(state).filter(j=>j.printerId===printerId&&j.bambuAutomation?.enabled);
+  if(jobs.length!==1)return null;
+  const job=jobs[0],plan=job.bambuAutomation,armed=Date.parse(plan.armedAt);
+  if(report.state==='RUNNING'&&nameKey(report.task)===nameKey(plan.task))job.status='Üretimde';
+  if(!Array.isArray(tasks)||!Number.isFinite(armed))return null;
+  const matching=tasks.filter(t=>String(t.deviceId)===String(serial)&&nameKey(t.title)===nameKey(plan.task)&&Date.parse(t.startTime)>=armed&&/^[A-Za-z0-9_-]{1,100}$/.test(String(t.id??''))&&String(t.id)!=='0'&&[2,3].includes(Number(t.status)));
+  const unique=Array.from(new Map(matching.map(t=>[String(t.id),t])).values()).filter(t=>!state.production.some(p=>p.bambuCloudTaskId===String(t.id)&&p.printerId===printerId));
+  if(!unique.length)return null;
+  if(unique.length!==1){job.bambuReview='Bulutta aynı adla birden fazla baskı bulundu; üretimi doğrula.';plan.enabled=false;return null}
+  const task=unique[0],start=Date.parse(task.startTime),end=Date.parse(task.endTime);
+  if(Number(task.status)===3){job.bambuReview='Bulut baskısı iptal edildi veya başarısız oldu. Gerçek fireyi üretim kaydından gir.';plan.enabled=false;return null}
+  if(!Number.isFinite(end)||end<=start||end>Date.parse(report.reportedAt)+300000){job.bambuReview='Buluttaki baskı bitişi doğrulanamadı.';plan.enabled=false;return null}
+  try{
+   const result=domain.completeProduction(state,job,{qty:plan.qty,failedQty:0,hours:round((end-start)/3600000),failedCost:0,materials:plan.materials},'bambu-cloud-'+job.id,new Date(end).toISOString(),p=>estimatedCost(state,p));
+   const dayParts=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Istanbul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(end));const dayPart=key=>dayParts.find(x=>x.type===key).value;
+   result.date=dayPart('year')+'-'+dayPart('month')+'-'+dayPart('day');result.source='Bambu Cloud';result.materialSource='Planlanan reçete';result.durationSource='Bulut baskı kaydı';result.bambuCloudTaskId=String(task.id);result.bambuTask=String(task.title).slice(0,240);plan.enabled=false;return result;
+  }catch(error){job.bambuReview=String(error.message||error);plan.enabled=false;return null}
+ }
  function dateKey(value){const text=String(value||'');const match=text.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/);return match?match[3]+'-'+match[2].padStart(2,'0')+'-'+match[1].padStart(2,'0'):text.slice(0,10)}
  function forecast(state,today,days=14){
   const groups=new Map(),spools=new Map();const start=Date.parse(today+'T00:00:00Z')-29*86400000;
@@ -128,6 +162,7 @@
  function stockCode(kind,id){if(!['products','fil'].includes(kind)||!id)throw Error('Stok kodu geçersiz');return 'LAYER:'+kind+':'+encodeURIComponent(id)}
  function parseCode(value){const m=String(value||'').trim().match(/^LAYER:(products|fil):(.+)$/);if(!m)throw Error('Layer stok kodu okunamadı');return {kind:m[1],id:decodeURIComponent(m[2])}}
  function adjustStock(state,kind,id,delta){const item=state[kind]?.find(x=>x.id===id),field=kind==='products'?'stock':'left',change=Number(delta);if(!item||!['products','fil'].includes(kind)||!Number.isFinite(change)||!change||kind==='products'&&!Number.isInteger(change))throw Error('Stok miktarı geçersiz');const next=round(num(item[field])+change);if(next<0||kind==='fil'&&num(item.weight)>0&&next>num(item.weight))throw Error('Stok sınırı aşılıyor');item[field]=next;if(kind==='fil'&&change<0)item.opened=true;return next}
- const api={active,plannedMaterials,arm,normalizeReport,productParts,estimatedCost,processReport,forecast,plannedHours,schedule,printerAvailability,profitability,salesRanking,stockCode,parseCode,adjustStock};
+ const api={active,plannedMaterials,arm,normalizeReport,productParts,estimatedCost,processReport,cloudDevices,cloudReport,applyCloudTasks,forecast,plannedHours,schedule,printerAvailability,profitability,salesRanking,stockCode,parseCode,adjustStock};
  if(typeof module!=='undefined')module.exports=api;else root.LayerWorkshop=api;
 })(typeof window!=='undefined'?window:globalThis);
+

@@ -1032,10 +1032,10 @@ input,select{min-height:42px;border-radius:var(--radius-sm);background:var(--car
 <script src="erp-domain.js?v=2"></script>
 <script src="erp-planning.js?v=6"></script>
 <script src="erp-operations.js?v=3"></script>
-<script src="workshop-model.js?v=2"></script>
+<script src="workshop-model.js?v=3"></script>
 <script src="workshop-qr.js?v=1"></script>
-<script src="workshop-ui.js?v=2"></script>
-<script src="features.js?v=28"></script>
+<script src="workshop-ui.js?v=3"></script>
+<script src="features.js?v=29"></script>
 <script>
 window.layerCanApplyUpdate=function(manual=false){
   if(document.hidden||typeof window.layerHasUnsyncedChanges!=='function'||window.layerHasUnsyncedChanges())return false;
@@ -1050,7 +1050,7 @@ window.layerCanApplyUpdate=function(manual=false){
 <script src="supabase-config.js"></script>
 <script src="sync-model.js?v=3"></script>
 <script src="sync-storage.js?v=2"></script>
-<script src="cloud-v2.js?v=8"></script>
+<script src="cloud-v2.js?v=9"></script>
 <script src="push-client.js?v=1"></script>
 <script>
 if('serviceWorker' in navigator&&location.protocol==='https:'&&!window.Capacitor?.isNativePlatform()){
@@ -1084,3 +1084,4 @@ window.addEventListener('offline',()=>toast('İnternet bağlantısı kesildi'));
 window.addEventListener('online',()=>toast('İnternet bağlantısı kuruldu'));
 </script></body>
 </html>
+

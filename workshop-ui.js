@@ -10,14 +10,38 @@
  function modal(title,body){if(document.getElementById('feature-modal'))return null;const el=document.createElement('div');el.className='feature-modal-back';el.id='feature-modal';el.innerHTML='<div class="feature-modal" role="dialog" aria-modal="true"><div class="feature-head"><h2>'+title+'</h2><button type="button" class="sm" data-workshop="close" data-x="workshop-cancel">Kapat</button></div>'+body+'</div>';document.body.appendChild(el);return el;}
  function stopCamera(){clearInterval(scanTick);scanStream?.getTracks().forEach(t=>t.stop());scanStream=null;}
  function close(){stopCamera();document.getElementById('feature-modal')?.remove()}
- function printerStatus(p){const t=p.bambuTelemetry,age=Date.now()-Date.parse(t?.reportedAt);
-  if(!t||!Number.isFinite(age)||age>120000)return '<span class="status-pill">Bağlantı bekleniyor</span>';
-  const labels={IDLE:'Boşta',RUNNING:'Baskıda',PREPARE:'Hazırlanıyor',PAUSE:'Duraklatıldı',FINISH:'Tamamlandı',FAILED:'Başarısız',SLICING:'Dilimleniyor',INIT:'Hazırlanıyor',INITING:'Hazırlanıyor'};
+ function printerStatus(p){const cloud=p.bambuCloudTelemetry,lan=p.bambuTelemetry;
+  const t=Date.now()-Date.parse(lan?.reportedAt)<120000?lan:cloud,age=Date.now()-Date.parse(t?.reportedAt);
+  if(!t||!Number.isFinite(age)||age>(t.source==='cloud'?720000:120000))return '<span class="status-pill">Bağlantı bekleniyor</span>';
+  const labels={IDLE:'Boşta',RUNNING:'Baskıda',PREPARE:'Hazırlanıyor',PAUSE:'Duraklatıldı',FINISH:'Tamamlandı',FAILED:'Başarısız',SLICING:'Dilimleniyor',INIT:'Hazırlanıyor',INITING:'Hazırlanıyor',OFFLINE:'Çevrimdışı',UNKNOWN:'Durum bekleniyor'};
   return '<span class="status-pill">'+e(labels[t.state]||t.state)+'</span>'+(t.task?'<p>'+e(t.task)+'</p>':'')+(t.percent!=null&&['RUNNING','PAUSE','PREPARE'].includes(t.state)?'<progress max="100" value="'+n(t.percent)+'"></progress><small>%'+n(t.percent)+' · '+(t.remainingMinutes==null?'Süre bekleniyor':n(t.remainingMinutes)+' dk kaldı')+'</small>':'')+'<small>'+[t.nozzle==null?'':n(t.nozzle)+'°C nozul',t.bed==null?'':n(t.bed)+'°C tabla'].filter(Boolean).join(' · ')+'</small>';
  }
  function printers(){
   const rows=(S.set.printers||[]).filter(p=>!p.removedAt&&(/bambu/i.test(p.name+' '+(p.model||''))||p.bambuTelemetry));
-  return section('Bambu Lab canlı durum',rows.length?'<div class="workshop-grid">'+rows.map(p=>'<article class="workshop-tile"><b>'+e(p.name)+'</b>'+printerStatus(p)+'</article>').join('')+'</div>':'<p class="about-note">Bambu Lab yazıcını Yazıcı ekle menüsünden tanımla.</p>',button('bridge-help','Bağlantı kurulumu'));
+  return section('Bambu Lab yazıcı durumu',rows.length?'<div class="workshop-grid">'+rows.map(p=>'<article class="workshop-tile"><b>'+e(p.name)+'</b>'+printerStatus(p)+(p.bambuCloudTelemetry?'<small>Bulut kontrolü · '+e(new Date(p.bambuCloudTelemetry.reportedAt).toLocaleString('tr-TR'))+'</small>':'')+'</article>').join('')+'</div>':'<p class="about-note">Bambu Lab yazıcını Yazıcı ekle menüsünden tanımla.</p>','<div class="row">'+button('cloud-account','Bambu Cloud')+button('bridge-help','Yerel bağlantı')+'</div>');
+ }
+ let cloudEmail='';
+ function drawCloudAccount(el,data,code=false){
+  const body=el.querySelector('#workshop-cloud-body');if(!body)return;
+  const connected=data.connected&&data.status!=='needs_login';
+  if(!connected){body.innerHTML='<p>Bambu hesabındaki yazıcıyı internet üzerinden takip etmek için e-posta koduyla bağlan. Bilgisayarın açık kalması gerekmez.</p><label>Bambu hesabı e-posta<input type="email" id="workshop-cloud-email" value="'+e(cloudEmail)+'" autocomplete="email"></label>'+(code?'<label>Doğrulama kodu<input id="workshop-cloud-code" inputmode="numeric" autocomplete="one-time-code"></label>'+button('cloud-verify','Hesabı bağla'):'')+button('cloud-code',code?'Yeni kod gönder':'Doğrulama kodu gönder');return;}
+  const options=(data.devices||[]).map(d=>'<option value="'+e(d.serial)+'" '+(d.serial===data.serial?'selected':'')+'>'+e(d.name+' '+d.model)+'</option>').join('');
+  const printers=(S.set.printers||[]).filter(p=>!p.removedAt&&/bambu/i.test(p.name+' '+p.model)).map(p=>'<option value="'+e(p.id)+'" '+(p.id===data.printerId?'selected':'')+'>'+e(p.name)+'</option>').join('');
+  body.innerHTML='<p>Hesap bağlı. Bulut yazıcıyı 3–5 dakikada bir kontrol eder.</p>'+(data.error?'<p>'+e(data.error)+'</p>':'')+'<label>Bambu hesabındaki yazıcı<select id="workshop-cloud-serial">'+options+'</select></label><label>Layer yazıcısı<select id="workshop-cloud-printer">'+printers+'</select></label><div class="row">'+button('cloud-select','Yazıcıyı eşleştir')+(data.printerId?button('cloud-refresh','Durumu yenile'):'')+button('cloud-disconnect','Bağlantıyı kaldır')+'</div>'+(data.lastSuccessAt?'<small>Son kontrol: '+e(new Date(data.lastSuccessAt).toLocaleString('tr-TR'))+'</small>':'');
+ }
+ async function cloudAccount(){const el=modal('Bambu Cloud','<div id="workshop-cloud-body"><p>Bağlantı kontrol ediliyor…</p></div>');if(!el)return;try{drawCloudAccount(el,await window.layerBambuCloud('status'))}catch(error){el.querySelector('#workshop-cloud-body').textContent=error.message}}
+ async function cloudAction(action,b){
+  const el=document.getElementById('feature-modal');if(!el)return;b.disabled=true;
+  try{
+   if(action==='cloud-code'||action==='cloud-verify'){
+    cloudEmail=document.getElementById('workshop-cloud-email').value.trim();
+    if(action==='cloud-code'){await window.layerBambuCloud('request-code',{email:cloudEmail});drawCloudAccount(el,{},true);return;}
+    drawCloudAccount(el,await window.layerBambuCloud('verify',{email:cloudEmail,code:document.getElementById('workshop-cloud-code').value.trim()}));return;
+   }
+   if(action==='cloud-disconnect'&&!confirm('Bambu bulut bağlantısı kaldırılsın mı?'))return;
+   const args=action==='cloud-select'?{serial:document.getElementById('workshop-cloud-serial').value,printerId:document.getElementById('workshop-cloud-printer').value}:{};
+   drawCloudAccount(el,await window.layerBambuCloud(action.slice(6),args));if(action==='cloud-select'||action==='cloud-refresh')toast('Bulut kontrolü sıraya alındı');
+  }finally{b.disabled=false;}
  }
  function calendar(){
   const start=new Date(date()+'T00:00:00Z');start.setUTCDate(start.getUTCDate()+calendarShift*7);
@@ -88,7 +112,7 @@
  document.addEventListener('submit',event=>{if(event.target.id!=='workshop-adjust')return;event.preventDefault();const form=event.target,f=new FormData(form),delta=Number(f.get('qty'))*(f.get('direction')==='out'?-1:1);try{const item=S[form.dataset.kind]?.find(x=>x.id===form.dataset.id);const snapshot=item?{...item}:null;W.adjustStock(S,form.dataset.kind,form.dataset.id,delta);if(!save()){Object.assign(item,snapshot);return}close();render();toast('Stok güncellendi')}catch(error){toast(error.message)}});
  document.addEventListener('change',async event=>{if(event.target.id!=='workshop-qr-file'||!event.target.files?.length)return;const url=URL.createObjectURL(event.target.files[0]);try{const img=new Image();img.src=url;await img.decode();const code=decodeImage(img);if(!code)throw Error('QR kodu okunamadı');openStock(code)}catch(error){toast(error.message)}finally{URL.revokeObjectURL(url)}});
  document.addEventListener('click',async event=>{const b=event.target.closest('[data-workshop]');if(!b)return;const a=b.dataset.workshop,id=b.dataset.id;try{
-  if(a==='close')close();else if(a==='bridge-help')setupHelp();else if(a==='calendar-prev'||a==='calendar-now'||a==='calendar-next'){calendarShift=a==='calendar-now'?0:calendarShift+(a==='calendar-prev'?-1:1);decorate()}
+  if(a==='close')close();else if(a==='cloud-account')await cloudAccount();else if(a.startsWith('cloud-'))await cloudAction(a,b);else if(a==='bridge-help')setupHelp();else if(a==='calendar-prev'||a==='calendar-now'||a==='calendar-next'){calendarShift=a==='calendar-now'?0:calendarShift+(a==='calendar-prev'?-1:1);decorate()}
   else if(a==='arm'){const job=W.active(S).find(j=>j.id===id);if(!job)throw Error('Üretim bulunamadı');const materials=W.plannedMaterials(S,job);modal('Bambu görevini bağla','<p>Bambu Studio’da görünen görev adını aynen gir. Bu iş tamamlandığında '+n(job.qty)+' ürün ve aşağıdaki reçete gramajları işlenecek.</p>'+materials.map(m=>'<p>'+e(S.fil.find(f=>f.id===m.spoolId)?.color)+' · '+m.grams+' g</p>').join('')+'<label>Baskı görev adı<input id="workshop-task" placeholder="Bambu Studio görev adı"></label>'+button('arm-confirm','Otomatik takibi başlat',id))}
   else if(a==='arm-confirm'){const job=W.active(S).find(j=>j.id===id);W.arm(S,job,document.getElementById('workshop-task').value,new Date().toISOString());save();close();render();toast('Otomatik üretim takibi açıldı')}
   else if(a==='disarm'){const job=W.active(S).find(j=>j.id===id);if(job?.bambuAutomation){job.bambuAutomation.enabled=false;save();render()}}
@@ -102,3 +126,4 @@
  window.addEventListener('pagehide',stopCamera);
  window.LayerWorkshopUI={productArchive,printProfile};
 })();
+

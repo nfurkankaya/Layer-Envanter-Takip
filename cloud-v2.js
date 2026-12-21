@@ -89,6 +89,13 @@
   gate('Atölye hesabıyla giriş yap','<form id="cloud-login"><label class="cloud-label">Kullanıcı adı<input id="cloud-username" autocomplete="username" value="layerstudiosivas" required></label><label class="cloud-label">Şifre<input id="cloud-password" type="password" autocomplete="current-password" required></label><label class="cloud-check"><input type="checkbox" id="cloud-remember" checked> Beni hatırla</label><button type="submit">Giriş yap</button></form>');
   window.resetLayerNavigation?.();$('cloud-login').onsubmit=async event=>{event.preventDefault();const name=$('cloud-username').value.trim().toLowerCase();if(name!=='layerstudiosivas'){say('Kullanıcı adı veya şifre yanlış.',true);return;}const result=await db.auth.signInWithPassword({email:'layerstudiosivas@layerstudiosivas.invalid',password:$('cloud-password').value});if(result.error){say('Kullanıcı adı veya şifre yanlış.',true);return;}try{await workspace(result.data.session);}catch(e){say(e.message,true);}};
  }
+ window.layerBambuCloud=async(action,data={})=>{
+  if(!navigator.onLine)throw Error('Bulut bağlantısı için internet gerekli.');
+  const {data:session,error}=await db.auth.getSession();
+  if(error||!session.session)throw Error('Layer oturumunu aç.');
+  const response=await fetch(window.SUPABASE_URL+'/functions/v1/layer-bambu-cloud',{method:'POST',headers:{'Content-Type':'application/json',apikey:window.SUPABASE_PUBLISHABLE_KEY,Authorization:'Bearer '+session.session.access_token},body:JSON.stringify({action,...data}),cache:'no-store',signal:AbortSignal.timeout(35000)});
+  const result=await response.json();if(!response.ok)throw Error(result.error||'Bambu bulut bağlantısı tamamlanamadı.');return result;
+ };
  window.layerPushPublicKey=async()=>{if(!verifiedOnline||!navigator.onLine)throw Error('Bildirim kurulumu için internet gerekli.');const key=await call('layer_push_key');if(!key)throw Error('Bildirim sunucusu henüz hazır değil.');return key};
  window.layerPushRegister=async subscription=>{if(!verifiedOnline||!navigator.onLine)throw Error('Bildirim kurulumu için internet gerekli.');return call('layer_push_subscribe',{p_subscription:subscription})};
  window.layerPushUnregister=async endpoint=>{if(verifiedOnline&&navigator.onLine)await call('layer_push_unsubscribe',{p_endpoint:endpoint})};
@@ -109,3 +116,4 @@
  document.addEventListener('DOMContentLoaded',()=>start().catch(e=>{gate('Bağlantı kurulamadı','<p>İnternet bağlantını kontrol et ve sayfayı tekrar aç. Bekleyen kayıtlar bu cihazda korunur.</p>');say(e.message,true);}));
  window.dispatchEvent(new Event('layer:boot-ready'));
 })();
+
