@@ -6,7 +6,7 @@ function identity(){
  const pkg=JSON.parse(text('package.json'));
  const nativeDependencies=Object.entries(pkg.dependencies).filter(([name])=>name.startsWith('@capacitor/')||name.startsWith('@capgo/')).sort();
  const runtime=hash([...files.map(f=>[f,text(f)]),['native-dependencies',JSON.stringify(nativeDependencies)]]);
- const appFiles=['index.html','management-model.js','management-ui.js','crm.js','management.css','features.js','studio.css','cloud-v2.js','sync-model.js','sync-storage.js','supabase-config.js','layer.svg','manifest.webmanifest','sw.js','scripts/bridge.js','scripts/live-update.js','scripts/live-update-core.cjs','scripts/build.cjs','package-lock.json'];
+ const appFiles=['index.html','management-model.js','management-ui.js','crm.js','erp-planning.js','management.css','features.js','studio.css','cloud-v2.js','sync-model.js','sync-storage.js','supabase-config.js','layer.svg','manifest.webmanifest','sw.js','scripts/bridge.js','scripts/live-update.js','scripts/live-update-core.cjs','scripts/build.cjs','package-lock.json'];
  const icons=fs.readdirSync('icons').sort().map(f=>['icons/'+f,fs.readFileSync(path.join('icons',f))]);
  const version='1.2.0+'+hash([['runtime',runtime],...appFiles.map(f=>[f,text(f)]),...icons]).slice(0,16);
  return {runtime,version};

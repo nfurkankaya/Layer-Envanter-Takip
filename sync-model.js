@@ -3,7 +3,7 @@
  const clone=x=>JSON.parse(JSON.stringify(x));
  const equal=(a,b)=>canonical(a)===canonical(b);
  function canonical(v){if(v===undefined)return 'undefined';if(Array.isArray(v))return '['+v.map(canonical).join(',')+']';if(v&&typeof v==='object')return '{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+canonical(v[k])).join(',')+'}';return JSON.stringify(v)}
- const collections=['products','fil','orders','invoices','baskets','cart','expenses','production','customers','maintenance','filPurchases'];
+ const collections=['products','fil','orders','invoices','baskets','cart','expenses','production','customers','maintenance','filPurchases','quotes','productionJobs','suppliers'];
  function normalize(state){for(const k of collections){state[k]=Array.isArray(state[k])?state[k]:[];for(const item of state[k])if(!item.id&&!item.no)item.id=crypto.randomUUID();}state.set=state.set||{};state.set.printers=state.set.printers||[];for(const p of state.set.printers)if(!p.id)p.id=crypto.randomUUID();return state;}
  function flatten(state){const rows=new Map();for(const k of collections)for(const item of state[k]||[])rows.set(k+'\t'+String(item.id||item.no),clone(item));for(const item of state.set?.printers||[])rows.set('printers\t'+String(item.id),clone(item));for(const k of Object.keys(state)){if(collections.includes(k)||k==='backups')continue;const val=clone(state[k]);if(k==='set')delete val.printers;rows.set('_root\t'+k,{value:val});}return rows;}
  function deltaField(kind,key){return kind==='products'&&key==='stock'||kind==='fil'&&key==='left'||kind==='printers'&&key==='hours';}
