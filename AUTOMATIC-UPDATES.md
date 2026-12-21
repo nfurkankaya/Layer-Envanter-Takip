@@ -2,7 +2,7 @@
 
 Layer 1.2 APK bir kez kurulduktan sonra HTML/CSS/JavaScript güncellemeleri APK indirmeden alınır. Uygulama açılışta, ön plana geldiğinde ve açıkken beş dakikada bir mevcut GitHub Pages yayınını kontrol eder. İnternet yoksa mevcut paket çalışmaya devam eder.
 
-Yeni paket arka planda indirilir. Açık form, odaklanmış giriş alanı, giriş ekranı, kayıt çakışması veya buluta gönderilmemiş değişiklik varsa uygulanmaz. Kullanıcı en az 10 saniyedir işlem yapmıyorsa güvenli kontrol noktasında uygulama yeniden yüklenir. Supabase oturumu, localStorage ve IndexedDB farklı bir sunucuya taşınmaz.
+Yeni paket açılışta veya uygulama ön plana geldiğinde kontrol edilir ve indirilir. Güvenli olduğunda hemen otomatik uygulanır. Açık form, odaklanmış giriş alanı, şifresi girilmiş giriş ekranı, kayıt çakışması veya buluta gönderilmemiş değişiklik varsa işlemin tamamlanması beklenir. Web ve PWA da bekleyen Service Worker güncellemesini aynı güvenli koşullarda otomatik etkinleştirir. Supabase oturumu, localStorage ve IndexedDB farklı bir sunucuya taşınmaz.
 
 ## Yayın akışı
 
@@ -20,7 +20,7 @@ Yeni paket temel JavaScript başlangıcını başarıyla tamamlayınca native ka
 
 1. Otomatik güncellemeli Layer 1.2 APK'yı bir kez kur.
 2. Normal hesabınla giriş yap.
-3. Sonraki arayüz/işlev güncellemelerinde APK indirmen gerekmez. İnternet açıkken uygulamayı kullan; güncelleme işlemin bittiğinde uygulanır.
+3. Sonraki arayüz/işlev güncellemelerinde APK indirmen gerekmez. İnternet açıkken uygulamayı kullan; güncelleme otomatik uygulanır; açık işlemin varsa tamamlanması beklenir.
 
 Eski APK'lar bu desteği uzaktan kazanamaz; bir defalık native kurulum gerekir. Yeni Android izni/eklenti veya işletim sistemi altyapısı değişirse ileride yeniden APK gerekebilir.
 
