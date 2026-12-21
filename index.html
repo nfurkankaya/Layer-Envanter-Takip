@@ -253,7 +253,7 @@ function activePrinters(selected){return S.set.printers.filter(p=>!p.removedAt||
 function spoolRate(f){
   if(!f.material&&!f.brand)return num(f.kg)||'';
   const purchase=(S.filPurchases||[]).slice().reverse().find(p=>p.spoolId===f.id&&num(p.cost)>0);
-  return purchase&&num(f.weight)>0?Number((num(purchase.cost)*1000/num(f.weight)).toFixed(2)):'';
+  const grams=num(purchase&&purchase.grams)||num(f.weight);return purchase&&grams>0?Number((num(purchase.cost)*1000/grams).toFixed(2)):'';
 }
 function spoolChoices(selected){
   return '<option value="">Stoktan seç veya elle gir</option>'+S.fil.filter(f=>num(f.left)>0||f.id===selected).map(f=>{
@@ -406,9 +406,7 @@ document.addEventListener('click',function(ev){
   else if(a==='inv')showInv(id);
   else if(a==='cancelI'){
     if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='Emin misin? Tekrar dokun';return}
-    var iv=S.invoices.find(function(x){return x.no===id});iv.cancelled=true;
-    iv.lines.forEach(function(l){var pp=byId(l.id);if(pp)pp.stock=num(pp.stock)+l.qty});
-    save();render();showInv(id)}
+    var iv=S.invoices.find(function(x){return x.no===id});try{if(window.LayerERPDomain.cancelInvoice(S,iv,new Date().toISOString())){save();render();showInv(id)}}catch(error){toast(error.message)}}
 });
 document.addEventListener('input',function(ev){
   var t=ev.target;
@@ -650,9 +648,10 @@ function confirmB(){
   var need={};b.lines.forEach(function(l){need[l.id]=(need[l.id]||0)+l.qty});
   for(var id in need){var p=byId(id);if(!p||need[id]>num(p.stock)){toast('Stok yetersiz: '+(p?p.name:'silinmiş ürün'));return}}
   var lines=[],tot=0,cs=0;
-  b.lines.forEach(function(l){var p=byId(l.id);lines.push({id:p.id,name:p.name,qty:l.qty,price:num(l.price),cat:p.cat||''});tot+=l.qty*num(l.price);cs+=l.qty*(cost(p)+num(l.price)-net(p,l.price));p.stock=num(p.stock)-l.qty});
+  b.lines.forEach(function(l){var p=byId(l.id);lines.push({id:p.id,name:p.name,qty:l.qty,price:num(l.price),cat:p.cat||'',unitCost:cost(p),vat:num(p.vat)});});
+  var totals;try{totals=window.LayerERPDomain.salesTotals(lines)}catch(error){toast(error.message);return}b.lines.forEach(function(l){var p=byId(l.id);p.stock=num(p.stock)-l.qty});
   var no='IRS-'+String(S.seq++).padStart(4,'0'),dt=new Date().toLocaleString('tr-TR');
-  S.invoices.push({no:no,date:dt,cust:b.cust,lines:lines,total:tot,cost:cs,profit:tot-cs});
+  S.invoices.push({no:no,date:dt,cust:b.cust,lines:lines,...totals});
   b.status='done';b.invNo=no;b.date=dt;save();bk=null;ctab='done';render();showInv(no);toast('Sepet onaylandı, irsaliye oluştu');
 }
 /* ---- ürün formu ---- */
@@ -948,19 +947,19 @@ input,select{min-height:42px;border-radius:var(--radius-sm);background:var(--car
 @media(max-width:420px){.dashboard-kpi{min-height:96px;padding:11px}.dashboard-kpi small{font-size:11px}.dashboard-finance>div{gap:4px;padding:10px}.filament-overview{gap:8px}.filament-overview>article{min-height:92px;padding:12px}.filament-overview b{font-size:21px}.filament-toolbar{align-items:stretch;flex-direction:column;gap:7px}.filament-search{max-width:none}.spool-card{padding:13px}.spool-actions{grid-template-columns:1fr 1fr}.spool-actions button:last-child{grid-column:1/-1}.purchase-forecast{grid-template-columns:1fr}.purchase-forecast>strong{grid-column:auto;grid-row:auto}.grid3{grid-template-columns:minmax(0,1fr)}}
 </style>
 <link rel="stylesheet" href="studio.css?v=7">
-<link rel="stylesheet" href="management.css?v=5">
-<script src="management-model.js?v=2"></script>
-<script src="management-ui.js?v=3"></script>
-<script src="crm.js?v=2"></script>
-<script src="erp-domain.js?v=1"></script>
-<script src="erp-planning.js?v=3"></script>
-<script src="erp-operations.js?v=1"></script>
-<script src="features.js?v=24"></script>
+<link rel="stylesheet" href="management.css?v=6">
+<script src="management-model.js?v=3"></script>
+<script src="management-ui.js?v=4"></script>
+<script src="crm.js?v=3"></script>
+<script src="erp-domain.js?v=2"></script>
+<script src="erp-planning.js?v=4"></script>
+<script src="erp-operations.js?v=2"></script>
+<script src="features.js?v=25"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-config.js"></script>
 <script src="sync-model.js?v=3"></script>
 <script src="sync-storage.js?v=2"></script>
-<script src="cloud-v2.js?v=4"></script>
+<script src="cloud-v2.js?v=5"></script>
 <script>
 if('serviceWorker' in navigator&&location.protocol==='https:'&&!window.Capacitor?.isNativePlatform()){
   let updateRequested=false;

@@ -2,7 +2,7 @@
  'use strict';
  const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  let query='',showArchived=false;
- const activeOrders=state=>state.orders.filter(o=>!o.deletedAt&&o.status!=='İptal edildi');
+ const activeOrders=state=>state.orders.filter(o=>!o.deletedAt&&!window.LayerERPDomain.orderCancelled(state,o));
  function customerStats(state,id){
   const orders=id?activeOrders(state).filter(o=>String(o.customerId)===String(id)):[];
   return {orders,total:orders.reduce((sum,o)=>sum+(Number(o.total)||0),0),balance:orders.reduce((sum,o)=>sum+Math.max(0,(Number(o.total)||0)-(Number(o.paid)||0)),0)};

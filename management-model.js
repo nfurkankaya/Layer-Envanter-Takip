@@ -15,11 +15,12 @@
  }
  function report(state,period='all',now=new Date()){
   const orders=(state.orders||[]).filter(o=>!o.deletedAt&&o.status!=='İptal edildi'&&!o.invoiceNo);
-  const documents=[...(state.invoices||[]).filter(i=>!i.cancelled).map(i=>({kind:'İrsaliye',id:i.no,customer:i.cust,date:i.date,total:number(i.total),cost:number(i.cost)})),...orders.map(o=>({kind:'Sipariş',id:o.id,customer:o.customerName,date:o.date,total:number(o.total),cost:number(o.cost)}))];
+  const values=x=>({total:number(x.total),cost:number(x.cost),tax:x.tax==null?null:number(x.tax),profit:x.profit==null?number(x.total)-number(x.cost)-number(x.tax):number(x.profit)});
+  const documents=[...(state.invoices||[]).filter(i=>!i.cancelled).map(i=>({kind:'İrsaliye',id:i.no,customer:i.cust,date:i.date,...values(i)})),...orders.map(o=>({kind:'Sipariş',id:o.id,customer:o.customerName,date:o.date,...values(o)}))];
   const rows=documents.filter(x=>inPeriod(x.date,period,now)).sort((a,b)=>(day(b.date)||'').localeCompare(day(a.date)||''));
   const expenses=(state.expenses||[]).filter(x=>inPeriod(x.date,period,now));
   const total=rows.reduce((s,x)=>s+x.total,0),cost=rows.reduce((s,x)=>s+x.cost,0),expense=expenses.reduce((s,x)=>s+number(x.amount),0);
-  return {rows,expenses,total,cost,expense,result:total-cost-expense,unknownDates:documents.filter(x=>!day(x.date)).length};
+  return {rows,expenses,total,cost,expense,result:rows.reduce((sum,row)=>sum+row.profit,0)-expense,unknownDates:documents.filter(x=>!day(x.date)).length};
  }
  function productAnalysis(state,unitCost,unitNet,period='all',now=new Date()){
   const rows=new Map((state.products||[]).map(p=>{const stock=Math.max(0,number(p.stock)),cost=number(unitCost(p)),price=number(unitNet(p,p.price));return [String(p.id),{id:String(p.id),name:p.name,stock,unitCost:cost,stockCost:stock*cost,potential:stock*price,profit:stock*(price-cost),sold:0,revenue:0}];}));
