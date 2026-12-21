@@ -24,18 +24,24 @@
  function drawCloudAccount(el,data,code=false){
   const body=el.querySelector('#workshop-cloud-body');if(!body)return;
   const connected=data.connected&&data.status!=='needs_login';
-  if(!connected){body.innerHTML='<p>Bambu hesabındaki yazıcıyı internet üzerinden takip etmek için e-posta koduyla bağlan. Bilgisayarın açık kalması gerekmez.</p><label>Bambu hesabı e-posta<input type="email" id="workshop-cloud-email" value="'+e(cloudEmail)+'" autocomplete="email"></label>'+(code?'<label>Doğrulama kodu<input id="workshop-cloud-code" inputmode="numeric" autocomplete="one-time-code"></label>'+button('cloud-verify','Hesabı bağla'):'')+button('cloud-code',code?'Yeni kod gönder':'Doğrulama kodu gönder');return;}
+  if(!connected){body.innerHTML='<p>Bambu hesabındaki yazıcıyı internet üzerinden takip etmek için e-posta koduyla bağlan.</p><label>Bambu hesabı e-posta<input type="email" id="workshop-cloud-email" value="'+e(cloudEmail)+'" autocomplete="email"></label>'+button('cloud-code',code?'Yeni kod gönder':'Doğrulama kodu gönder')+'<label>E-postadaki doğrulama kodu<input id="workshop-cloud-code" inputmode="numeric" autocomplete="one-time-code" placeholder="Kodu buraya yapıştır" maxlength="8"></label><p class="about-note" id="workshop-cloud-message" role="status">'+(code?'Kod gönderildi. E-postadaki kodu gir.':'Kod zaten geldiyse doğrudan aşağıdaki butonla hesabını bağlayabilirsin.')+'</p>'+button('cloud-verify','Hesabı bağla');return;}
   const options=(data.devices||[]).map(d=>'<option value="'+e(d.serial)+'" '+(d.serial===data.serial?'selected':'')+'>'+e(d.name+' '+d.model)+'</option>').join('');
   const printers=(S.set.printers||[]).filter(p=>!p.removedAt&&/bambu/i.test(p.name+' '+p.model)).map(p=>'<option value="'+e(p.id)+'" '+(p.id===data.printerId?'selected':'')+'>'+e(p.name)+'</option>').join('');
   body.innerHTML='<p>Hesap bağlı. Bulut yazıcıyı 3–5 dakikada bir kontrol eder.</p>'+(data.error?'<p>'+e(data.error)+'</p>':'')+'<label>Bambu hesabındaki yazıcı<select id="workshop-cloud-serial">'+options+'</select></label><label>Layer yazıcısı<select id="workshop-cloud-printer">'+printers+'</select></label><div class="row">'+button('cloud-select','Yazıcıyı eşleştir')+(data.printerId?button('cloud-refresh','Durumu yenile'):'')+button('cloud-disconnect','Bağlantıyı kaldır')+'</div>'+(data.lastSuccessAt?'<small>Son kontrol: '+e(new Date(data.lastSuccessAt).toLocaleString('tr-TR'))+'</small>':'');
  }
- async function cloudAccount(){const el=modal('Bambu Cloud','<div id="workshop-cloud-body"><p>Bağlantı kontrol ediliyor…</p></div>');if(!el)return;try{drawCloudAccount(el,await window.layerBambuCloud('status'))}catch(error){el.querySelector('#workshop-cloud-body').textContent=error.message}}
+ async function cloudAccount(){const el=modal('Bambu Cloud','<div id="workshop-cloud-body"><p>Bağlantı kontrol ediliyor…</p></div>');if(!el)return;try{drawCloudAccount(el,await window.layerBambuCloud('status'))}catch(error){drawCloudAccount(el,{});el.querySelector('#workshop-cloud-message').textContent=error.message}}
  async function cloudAction(action,b){
   const el=document.getElementById('feature-modal');if(!el)return;b.disabled=true;
   try{
    if(action==='cloud-code'||action==='cloud-verify'){
     cloudEmail=document.getElementById('workshop-cloud-email').value.trim();
-    if(action==='cloud-code'){await window.layerBambuCloud('request-code',{email:cloudEmail});drawCloudAccount(el,{},true);return;}
+    if(action==='cloud-code'){
+     if(!document.getElementById('workshop-cloud-email').checkValidity()||!cloudEmail)throw Error('Geçerli bir e-posta adresi gir.');
+     const message=el.querySelector('#workshop-cloud-message');message.textContent='Kod isteniyor…';
+     try{await window.layerBambuCloud('request-code',{email:cloudEmail});message.textContent='Kod gönderildi. E-postadaki kodu gir.';}
+     catch(error){message.textContent=error.message+' Kod e-postana ulaştıysa buradan doğrulayabilirsin.';}
+     return;
+    }
     drawCloudAccount(el,await window.layerBambuCloud('verify',{email:cloudEmail,code:document.getElementById('workshop-cloud-code').value.trim()}));return;
    }
    if(action==='cloud-disconnect'&&!confirm('Bambu bulut bağlantısı kaldırılsın mı?'))return;

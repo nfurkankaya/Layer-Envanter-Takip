@@ -9,8 +9,12 @@ class UpstreamError extends Error {constructor(public status:number, public limi
 async function upstream(path:string, token="", body?:unknown){
  const r=await fetch("https://api.bambulab.com"+path,{method:body===undefined?"GET":"POST",redirect:"error",signal:AbortSignal.timeout(12000),headers:{"Content-Type":"application/json","Accept":"application/json","User-Agent":"LayerStudioManagement/1.0","X-BBL-Client-Name":"layerstudio-management","X-BBL-Client-Type":"homeautomation","X-BBL-Client-Version":"1.0.0",...(token?{Authorization:"Bearer "+token}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
  if(!r.ok)throw new UpstreamError(r.status,r.status===429||r.status===403&&!(r.headers.get("content-type")||"").includes("json"));
- const value=await r.json();
- if(value?.code!=null&&![0,"0",200,"200","success"].includes(value.code))throw new UpstreamError(400,false);
+ const raw=await r.text();
+ if(path==="/v1/user-service/user/sendemail/code"&&!raw.trim())return {};
+ let value;
+ try{value=JSON.parse(raw);}catch{if(path==="/v1/user-service/user/sendemail/code"&&/^(ok|success)$/i.test(raw.trim()))return {};throw new UpstreamError(400,false);}
+ if(path==="/v1/user-service/user/sendemail/code"&&value?.success===true)return value;
+ if(value?.code!=null&&![0,"0",200,"200","success","ok"].includes(typeof value.code==="string"?value.code.toLowerCase():value.code))throw new UpstreamError(400,false);
  return value;
 }
 async function rpc(name:string,args:any){const {data,error}=await db.rpc(name,args);if(error)throw Error("Layer bulut işlemi tamamlanamadı.");return data;}
