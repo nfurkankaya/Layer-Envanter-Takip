@@ -2,7 +2,7 @@
  'use strict';
  const KEY='atolye-v1',model=window.LayerSync,copy=model.clone;
  const db=window.supabase.createClient(window.SUPABASE_URL,window.SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
- const media=createLayerMedia(db);let base=null,userId=null,revision=0,transaction=null,busy=false,blocked=false,timer,channel,loading=false,saveTail=Promise.resolve();
+ const media=createLayerMedia(db);let base=null,userId=null,revision=0,transaction=null,busy=false,blocked=false,timer,channel,loading=false,verifiedOnline=false,verifying=false,saveTail=Promise.resolve();
  const $=id=>document.getElementById(id);let releaseTabLock;
  async function claimTab(id){if(releaseTabLock)return;if(!navigator.locks)throw Error('Bu tarayıcı güvenli sekme kilidini desteklemiyor. Güncel Chrome/Safari veya yeni Layer uygulamasını kullan.');const acquired=await new Promise((resolve,reject)=>navigator.locks.request('layer-editor-'+id,{ifAvailable:true},lock=>{if(!lock){resolve(false);return;}resolve(true);return new Promise(release=>releaseTabLock=release);}).catch(reject));if(!acquired)throw Error('Layer bu tarayıcıda başka sekmede açık. Bekleyen kayıtları korumak için diğer sekmeyi kapatıp burada tekrar aç.');}
  function gate(title,body){document.body.classList.remove('cloud-ready');$('cloud-gate').hidden=false;$('cloud-gate').innerHTML='<section class="cloud-card"><h1>'+title+'</h1>'+body+'<p id="cloud-message" role="status"></p></section>';}
@@ -15,10 +15,10 @@
  function formOpen(){return !!document.querySelector('#feature-modal,.sheet');}
  function draw(){cache();if(!formOpen()&&window.render)render();}
  function download(name,data){const blob=new Blob([JSON.stringify(data,null,1)],{type:'application/json'});if(window.shareLayerBackup)return window.shareLayerBackup(name,blob);const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);}
- function conflict(error){blocked=true;say('Kayıt çakışması: '+(error.message||error)+'. Değişikliklerin bu cihazda korunuyor.',true);persist().catch(()=>{});let panel=$('layer-conflict');if(panel)return;panel=document.createElement('section');panel.id='layer-conflict';panel.className='layer-conflict';panel.innerHTML='<b>Bu işlem otomatik birleştirilemedi</b><p></p><button id="conflict-download">Yerel değişiklikleri indir</button><button id="conflict-refresh">Güncel kaydı al</button>';panel.querySelector('p').textContent=error.message||String(error);document.body.appendChild(panel);$('conflict-download').onclick=()=>download('layer-bekleyen-degisiklikler.json',{base,desired:S,transaction});$('conflict-refresh').onclick=async()=>{if(!confirm('Yerel değişiklikler ayrı kurtarma kopyasında korunacak. Ekrandaki kayıtları buluttan yeniden yüklemek istiyor musun?'))return;try{await LayerOutbox.put(userId+'-recovery-'+Date.now(),{base,desired:copy(S),transaction});transaction=null;blocked=false;base=null;if(typeof draft!=='undefined')draft=null;if($('sheet'))$('sheet').innerHTML='';$('feature-modal')?.remove();await refresh(true);panel.remove();}catch(e){say(e.message,true);}};}
+ function conflict(error){blocked=true;say('Kayıt çakışması: '+(error.message||error)+'. Değişikliklerin bu cihazda korunuyor.',true);persist().catch(()=>{});let panel=$('layer-conflict');if(panel)return;panel=document.createElement('section');panel.id='layer-conflict';panel.className='layer-conflict';panel.innerHTML='<b>Bu işlem otomatik birleştirilemedi</b><p></p><button id="conflict-download">Yerel değişiklikleri indir</button><button id="conflict-refresh">Güncel kaydı al</button>';panel.querySelector('p').textContent=error.message||String(error);document.body.appendChild(panel);$('conflict-download').onclick=()=>download('layer-bekleyen-degisiklikler.json',{base,desired:S,transaction});$('conflict-refresh').onclick=async()=>{if(!verifiedOnline||!navigator.onLine){toast('Bulut bağlantısı kurulunca tekrar dene.');return}if(!confirm('Yerel değişiklikler ayrı kurtarma kopyasında korunacak. Ekrandaki kayıtları buluttan yeniden yüklemek istiyor musun?'))return;try{await LayerOutbox.put(userId+'-recovery-'+Date.now(),{base,desired:copy(S),transaction});transaction=null;blocked=false;base=null;if(typeof draft!=='undefined')draft=null;if($('sheet'))$('sheet').innerHTML='';$('feature-modal')?.remove();await refresh(true);panel.remove();}catch(e){say(e.message,true);}};}
  window.save=function(){if(!base){toast('Bulut verisi henüz hazır değil.');return false;}if(blocked){toast('Önce kayıt çakışmasını çöz.');return false;}model.normalize(S);cache();say(navigator.onLine?'Değişiklikler kaydediliyor…':'Çevrimdışı · Değişiklikler bu cihazda bekliyor.',!navigator.onLine,'connection');persist().then(()=>{clearTimeout(timer);timer=setTimeout(flush,250);}).catch(e=>conflict(Error('Cihaza güvenli kayıt yapılamadı: '+e.message)));return true;};
  async function flush(){
-  if(!userId||busy||blocked||!base||!navigator.onLine)return;
+  if(!userId||!verifiedOnline||busy||blocked||!base||!navigator.onLine)return;
   if(!dirty())return;
   busy=true;
   try{
@@ -36,7 +36,7 @@
   else if(!blocked&&dirty()&&navigator.onLine){clearTimeout(timer);timer=setTimeout(flush,1000);}
  }
  async function refresh(force=false){
-  if(!userId||loading||busy||blocked||!navigator.onLine||!force&&(dirty()||formOpen()))return;
+  if(!userId||!verifiedOnline||loading||busy||blocked||!navigator.onLine||!force&&(dirty()||formOpen()))return;
   loading=true;
   try{const result=await call('layer_get_state');if(!force&&Number(result.revision)<=revision){if(!busy&&!dirty()&&navigator.onLine&&document.getElementById('layer-sync-status')?.dataset.kind==='connection')say('Canlı eşitleme bağlı.');return;}
    // A user may have edited while this read was in flight.
@@ -46,10 +46,34 @@
   }finally{loading=false;}
  }
  function realtime(){if(channel)db.removeChannel(channel);channel=db.channel('layer-record-changes').on('postgres_changes',{event:'INSERT',schema:'public',table:'layer_requests'},()=>{refresh().catch(()=>{});}).subscribe(status=>{if(status==='SUBSCRIBED')refresh().catch(()=>{});});}
+ async function verifyMembership(id){
+  const membership=await db.from('workspace_members').select('user_id').eq('user_id',id).maybeSingle();
+  if(membership.error)throw membership.error;
+  if(!membership.data)throw Error('Bu hesap atölyeye yetkili değil.');
+ }
+ async function syncNow(){
+  if(!userId||!navigator.onLine)return;
+  if(!verifiedOnline){
+   if(verifying)return;verifying=true;const id=userId;
+   try{await verifyMembership(id);if(userId!==id)return;verifiedOnline=true;realtime();}
+   catch(error){if(userId===id)say('Bulut hesabı doğrulanamadı. Yerel kayıtlar bu cihazda korunuyor.',true,'connection');return}
+   finally{verifying=false}
+  }
+  await flush();await refresh().catch(()=>{});
+ }
  async function workspace(session){
-  const membership=await db.from('workspace_members').select('user_id').eq('user_id',session.user.id).maybeSingle();if(membership.error)throw membership.error;if(!membership.data)throw Error('Bu hesap atölyeye yetkili değil.');
-  await claimTab(session.user.id);userId=session.user.id;
-  const saved=await LayerOutbox.get(userId);
+  const id=session.user.id,saved=await LayerOutbox.get(id);
+  verifiedOnline=false;
+  if(navigator.onLine){await verifyMembership(id);verifiedOnline=true;}
+  else if(!saved?.base||!saved.desired)throw Error('Bu cihazda çevrimdışı açılabilecek doğrulanmış kayıt yok.');
+  await claimTab(id);userId=id;
+  if(!verifiedOnline){
+   base=copy(saved.base);S=copy(saved.desired);transaction=saved.transaction;blocked=!!saved.blocked;
+   model.normalize(S);window.normalizeAppData?.();cache();
+   $('cloud-gate').hidden=true;document.body.classList.add('cloud-ready');render();
+   if(blocked)conflict(Error('Önceki oturumdan kalan işlem inceleme bekliyor.'));else if(dirty())say('Çevrimdışı · Değişiklikler bu cihazda bekliyor.',true,'connection');else say('Çevrimdışı kayıtlar açıldı.');
+   return;
+  }
   // Preserve pre-upgrade local work before replacing the legacy localStorage cache.
   if(!saved){const legacy=localStorage.getItem(KEY);if(legacy&&!await LayerOutbox.get(userId+'-legacy-upgrade')){let data;try{data=JSON.parse(legacy);}catch(_){data={raw:legacy};}await LayerOutbox.put(userId+'-legacy-upgrade',{data,createdAt:new Date().toISOString()});}}
   if(saved&&saved.base&&(saved.transaction||saved.blocked||model.diff(saved.base,saved.desired).length)){
@@ -67,18 +91,18 @@
  }
  window.layerCreateBackup=async function(exportFile=false){try{await flush();if(dirty()||blocked)throw Error('Önce bekleyen değişikliklerin kaydedilmesini bekle.');const backup=await call('layer_backup',{p_action:'create',p_id:crypto.randomUUID(),p_label:'Manuel yedek'});S.backups=copy(backup.payload.backups);base.backups=copy(S.backups);await persist();draw();if(exportFile)await window.jsonYedekIndir();else toast('Yedek bulutta saklandı.');}catch(e){say(e.message,true);}};
  window.layerRestoreBackup=async function(id){try{await flush();if(dirty()||blocked)throw Error('Önce bekleyen kayıtları tamamla.');const payload=await call('layer_backup',{p_action:'get',p_id:id});if(!payload)throw Error('Yedek bulunamadı.');await window.layerRestoreState(payload);}catch(e){say(e.message,true);}};
- window.layerRestoreState=async function(payload){await flush();if(dirty()||blocked)throw Error('Bekleyen kayıtlar varken geri yükleme yapılamaz.');if(!payload||!Array.isArray(payload.products))throw Error('Geçerli Layer yedeği değil.');if(!confirm('Yedek önizlemesi: '+S.products.length+' → '+payload.products.length+' ürün, '+S.fil.length+' → '+(payload.fil||[]).length+' makara, '+S.orders.length+' → '+(payload.orders||[]).length+' sipariş. Geri yükleme yapılsın mı? Önce kurtarma yedeği alınacak.'))return;await call('layer_backup',{p_action:'create',p_id:crypto.randomUUID(),p_label:'Geri yükleme öncesi kurtarma yedeği'});const restored=copy(payload);for(const kind of ['quotes','productionJobs','suppliers','purchases','modelFiles'])if(!Object.hasOwn(restored,kind))restored[kind]=copy(S[kind]||[]);restored.lastRestore={id:crypto.randomUUID(),date:new Date().toISOString()};const desired=model.normalize(restored);desired.backups=S.backups;desired.stockMovements=copy(S.stockMovements||[]);desired.financialEntries=copy(S.financialEntries||[]);const sent=await media.externalize(desired);transaction={id:crypto.randomUUID(),original:copy(desired),sent,changes:model.diff(base,sent,{absolute:true})};S=desired;await persist();await flush();};
+ window.layerRestoreState=async function(payload){if(!verifiedOnline||!navigator.onLine)throw Error('Geri yükleme için bulut bağlantısı gerekli.');await flush();if(dirty()||blocked)throw Error('Bekleyen kayıtlar varken geri yükleme yapılamaz.');if(!payload||!Array.isArray(payload.products))throw Error('Geçerli Layer yedeği değil.');if(!confirm('Yedek önizlemesi: '+S.products.length+' → '+payload.products.length+' ürün, '+S.fil.length+' → '+(payload.fil||[]).length+' makara, '+S.orders.length+' → '+(payload.orders||[]).length+' sipariş. Geri yükleme yapılsın mı? Önce kurtarma yedeği alınacak.'))return;await call('layer_backup',{p_action:'create',p_id:crypto.randomUUID(),p_label:'Geri yükleme öncesi kurtarma yedeği'});const restored=copy(payload);for(const kind of ['quotes','productionJobs','suppliers','purchases','modelFiles'])if(!Object.hasOwn(restored,kind))restored[kind]=copy(S[kind]||[]);restored.lastRestore={id:crypto.randomUUID(),date:new Date().toISOString()};const desired=model.normalize(restored);desired.backups=S.backups;desired.stockMovements=copy(S.stockMovements||[]);desired.financialEntries=copy(S.financialEntries||[]);const sent=await media.externalize(desired);transaction={id:crypto.randomUUID(),original:copy(desired),sent,changes:model.diff(base,sent,{absolute:true})};S=desired;await persist();await flush();};
  window.jsonYedekIndir=async function(){try{if(!base)throw Error('Önce giriş yap.');const payload=copy(S);delete payload.backups;const data=await media.portable(payload);await download('layer-yedek-'+new Date().toISOString().slice(0,10)+'.json',{meta:{schemaVersion:3,exportedAt:new Date().toISOString()},data});toast('Fotoğraf ve model dosyalarını içeren yedek hazır.');}catch(e){say('Yedek indirilemedi: '+e.message,true);}};
  document.addEventListener('click',async event=>{if(!event.target.closest('[data-cloud-signout]'))return;if(window.layerHasUnsyncedChanges()){toast('Çıkıştan önce bekleyen kayıtları tamamla.');return;}await db.auth.signOut();});
- db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){if(channel)db.removeChannel(channel);channel=null;userId=null;base=null;transaction=null;blocked=false;clearTimeout(timer);releaseTabLock?.();releaseTabLock=null;start().catch(e=>say(e.message,true));}});
+ db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){if(channel)db.removeChannel(channel);channel=null;userId=null;base=null;transaction=null;blocked=false;verifiedOnline=false;clearTimeout(timer);releaseTabLock?.();releaseTabLock=null;start().catch(e=>say(e.message,true));}});
  document.addEventListener('click',event=>{if(blocked&&!event.target.closest('#layer-conflict')){event.preventDefault();event.stopImmediatePropagation();toast('Önce bekleyen kayıt çakışmasını çöz.');}},true);
  function recoveryButton(){const row=document.querySelector('.bkp-card .row');if(!row||$('layer-legacy-recovery'))return;const button=document.createElement('button');button.id='layer-legacy-recovery';button.className='sm';button.textContent='Geçiş öncesi cihaz kaydını indir';button.onclick=async()=>{try{const saved=await LayerOutbox.get(userId+'-legacy-upgrade');if(!saved){toast('Bu cihazda eski sürümden kalan kayıt yok.');return;}await download('layer-gecis-oncesi-cihaz-yedegi.json',saved);}catch(e){say(e.message,true);}};row.appendChild(button);}
  document.addEventListener('click',()=>setTimeout(recoveryButton,0));
  window.addEventListener('beforeunload',event=>{if(window.layerHasUnsyncedChanges()){event.preventDefault();event.returnValue='';}});
- window.addEventListener('online',()=>{flush();refresh().catch(()=>{});});
+ window.addEventListener('online',()=>{syncNow().catch(()=>{});});
  window.addEventListener('offline',()=>{if(dirty())say('Çevrimdışı · Değişiklikler bu cihazda bekliyor.',true,'connection');});
- document.addEventListener('visibilitychange',()=>{if(!document.hidden){flush();refresh().catch(()=>{});}});
- setInterval(()=>{if(!document.hidden){flush();refresh().catch(()=>{});if(base)media.resolve(S).catch(()=>{});}},30000);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden){syncNow().catch(()=>{});}});
+ setInterval(()=>{if(!document.hidden){syncNow().catch(()=>{});if(base&&verifiedOnline&&navigator.onLine)media.resolve(S).catch(()=>{});}},30000);
  document.addEventListener('DOMContentLoaded',()=>start().catch(e=>{gate('Bağlantı kurulamadı','<p>İnternet bağlantını kontrol et ve sayfayı tekrar aç. Bekleyen kayıtlar bu cihazda korunur.</p>');say(e.message,true);}));
  window.dispatchEvent(new Event('layer:boot-ready'));
 })();

@@ -431,6 +431,7 @@ document.addEventListener('click',function(ev){
   else if(a==='rmx'){draft.extras.splice(i,1);var y2=document.querySelector('.sheet').scrollTop;drawSheet();document.querySelector('.sheet').scrollTop=y2}
   else if(a==='saveP'){
     if(!draft.name.trim()){toast('Ürün adı gir');return}
+    if(draft.type==='uretim'){for(const [key,max] of [['layerHeight',10],['infill',100],['nozzleTemp',400],['bedTemp',200]]){const value=draft[key];if(value!=null&&value!==''&&(!Number.isFinite(Number(value))||Number(value)<0||Number(value)>max)){toast('Baskı ayarlarını kontrol et');return}}}
     var usage;
     try{usage=productFilamentUsage(draft,isNew&&num(draft.stock)>0)}catch(error){toast(error.message);return}
     var bk=JSON.stringify(S.products),previousSpools=[...usage].map(([spool])=>({spool,left:spool.left,opened:spool.opened}));
@@ -618,6 +619,7 @@ var FC={};
  for(var n in s)FC[n]='linear-gradient(135deg,'+s[n].join(',')+')';
 })();
 function parts(p){
+  if(window.LayerWorkshop)return LayerWorkshop.productParts(S,p);
   var o={fil:0,el:0,lab:0,am:0,wa:0,pack:num(p.pack),alis:0};
   if(p.type==='uretim'){
     var pr=prn(p)||{},q=Math.max(1,num(p.qty)||1),h=hrs(p),e=function(v){return v===undefined||v===''};
@@ -759,7 +761,7 @@ function drawSheet(){
   }
   h+='<h2 style="margin-top:14px">Satış</h2><div class="g2">'+F('Satış fiyatı (KDV dahil ₺)','price')+'<div><label>KDV oranı</label><select data-f="vat">'+opt([[0,'KDV yok / %0'],[1,'%1'],[10,'%10'],[20,'%20']],d.vat)+'</select></div></div><label>STL / 3MF indirme bağlantısı</label><input type="url" data-f="modelUrl" value="'+esc(d.modelUrl||'')+'" placeholder="https://…">'+
    '<h2>Ek malzemeler</h2>'+(d.extras||[]).map(function(e,i){if(e.partId)return '<div class="line"><div><b>'+esc(e.name)+'</b><small style="display:block">'+num(d.stock)+' adet ürün için · '+fmt(e.cost)+' / halka</small></div><button class="sm dan" data-a="rmx" data-i="'+i+'">Kaldır</button></div>';return '<div class="ex"><input placeholder="Malzeme adı" data-x="name" data-i="'+i+'" value="'+esc(e.name)+'"><input type="number" step="any" placeholder="₺" data-x="cost" data-i="'+i+'" value="'+esc(e.cost)+'"><button class="sm dan" data-a="rmx" data-i="'+i+'">Sil</button></div>'}).join('')+
-   ringPicker(d)+'<button class="sm" data-a="addx">+ Ek malzeme</button><div class="calc" id="calc">'+calcHtml()+'</div>'+(isNew?'':'<div style="margin-top:18px"><button class="dan" data-a="del">Ürünü sil</button></div>')+'</div></div>';
+   ringPicker(d)+'<button class="sm" data-a="addx">+ Ek malzeme</button><div class="calc" id="calc">'+calcHtml()+'</div>'+(d.type==='uretim'&&window.LayerWorkshopUI?LayerWorkshopUI.printProfile(d):'')+(!isNew&&window.LayerWorkshopUI?LayerWorkshopUI.productArchive(d):'')+(isNew?'':'<div style="margin-top:18px"><button class="dan" data-a="del">Ürünü sil</button></div>')+'</div></div>';
   $('sheet').innerHTML=h;
 }
 /* ---- yazıcılar ---- */
@@ -1023,14 +1025,17 @@ input,select{min-height:42px;border-radius:var(--radius-sm);background:var(--car
 @media(max-width:420px){.dashboard-kpi{min-height:96px;padding:11px}.dashboard-kpi small{font-size:11px}.dashboard-finance>div{gap:4px;padding:10px}.filament-overview{gap:8px}.filament-overview>article{min-height:92px;padding:12px}.filament-overview b{font-size:21px}.filament-toolbar{align-items:stretch;flex-direction:column;gap:7px}.filament-search{max-width:none}.spool-card{padding:13px}.spool-actions{grid-template-columns:1fr 1fr}.spool-actions button:last-child{grid-column:1/-1}.purchase-forecast{grid-template-columns:1fr}.purchase-forecast>strong{grid-column:auto;grid-row:auto}.grid3{grid-template-columns:minmax(0,1fr)}}
 </style>
 <link rel="stylesheet" href="studio.css?v=8">
-<link rel="stylesheet" href="management.css?v=9">
+<link rel="stylesheet" href="management.css?v=10">
 <script src="management-model.js?v=3"></script>
 <script src="management-ui.js?v=4"></script>
 <script src="crm.js?v=3"></script>
 <script src="erp-domain.js?v=2"></script>
-<script src="erp-planning.js?v=4"></script>
-<script src="erp-operations.js?v=2"></script>
-<script src="features.js?v=26"></script>
+<script src="erp-planning.js?v=5"></script>
+<script src="erp-operations.js?v=3"></script>
+<script src="workshop-model.js?v=1"></script>
+<script src="workshop-qr.js?v=1"></script>
+<script src="workshop-ui.js?v=1"></script>
+<script src="features.js?v=27"></script>
 <script>
 window.layerCanApplyUpdate=function(manual=false){
   if(document.hidden||typeof window.layerHasUnsyncedChanges!=='function'||window.layerHasUnsyncedChanges())return false;
@@ -1041,11 +1046,11 @@ window.layerCanApplyUpdate=function(manual=false){
   return manual||!document.activeElement?.matches('input,textarea,select,[contenteditable=true]');
 };
 </script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="web-supabase.js?v=1"></script>
 <script src="supabase-config.js"></script>
 <script src="sync-model.js?v=3"></script>
 <script src="sync-storage.js?v=2"></script>
-<script src="cloud-v2.js?v=6"></script>
+<script src="cloud-v2.js?v=7"></script>
 <script>
 if('serviceWorker' in navigator&&location.protocol==='https:'&&!window.Capacitor?.isNativePlatform()){
   let previousController=navigator.serviceWorker.controller,registration,activationRequested=false,reloadPending=false;

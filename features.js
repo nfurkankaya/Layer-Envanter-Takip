@@ -95,8 +95,11 @@
    document.body.classList.remove('sidebar-open');
    render();window.scrollTo(0,0);
  }
- window.resetLayerNavigation=function(){applyRoute({page:'home'});history.replaceState(currentRoute(),'')};
- if(history.state?.layer){applyRoute(history.state)}
+ const launchUrl=new URL(location.href);let shortcut=launchUrl.searchParams.get('open');
+ if(shortcut){launchUrl.searchParams.delete('open');history.replaceState(history.state,'',launchUrl.pathname+launchUrl.search+launchUrl.hash)}
+ window.resetLayerNavigation=function(){applyRoute({page:Object.hasOwn(titles,shortcut)?shortcut:'home'});history.replaceState(currentRoute(),'');shortcut=null};
+ if(Object.hasOwn(titles,shortcut)){applyRoute({page:shortcut});history.replaceState(currentRoute(),'')}
+ else if(history.state?.layer){applyRoute(history.state)}
  else{history.replaceState({layerBase:true},'');history.pushState(currentRoute(),'')}
  window.addEventListener('popstate',function(event){
    const modal=document.querySelector('#feature-modal [data-x$="-cancel"],#sheet [data-a="close"],#sheet [data-a="closeI"],#sheet [data-a="bclose"]');

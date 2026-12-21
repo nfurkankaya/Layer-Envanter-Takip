@@ -20,5 +20,23 @@
       "type": "image/png",
       "purpose": "any maskable"
     }
+  ],
+  "shortcuts": [
+    {
+      "url": "./?open=prod",
+      "name": "Ürünler"
+    },
+    {
+      "url": "./?open=fil",
+      "name": "Filament stoku"
+    },
+    {
+      "url": "./?open=productionJobs",
+      "name": "Üretim planı"
+    },
+    {
+      "url": "./?open=orders",
+      "name": "Siparişler"
+    }
   ]
 }

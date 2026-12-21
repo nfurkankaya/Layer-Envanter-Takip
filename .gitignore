@@ -4,3 +4,4 @@ supabase/.temp/
 *.jks
 *.p12
 *.mobileprovision
+bridge-dist/

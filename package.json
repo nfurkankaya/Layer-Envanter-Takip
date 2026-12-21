@@ -27,7 +27,9 @@
     "@capacitor/share": "8.0.3",
     "@capgo/capacitor-updater": "8.54.6",
     "@supabase/supabase-js": "2.120.1",
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "jsqr": "^1.4.0",
+    "qrcode": "^1.5.4"
   },
   "private": true
 }

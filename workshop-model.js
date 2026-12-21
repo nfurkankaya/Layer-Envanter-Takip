@@ -1,0 +1,84 @@
+(function(root){
+ 'use strict';
+ const num=value=>{const n=parseFloat(String(value).replace(',','.'));return Number.isFinite(n)?n:0};
+ const round=value=>Math.round(value*100)/100;
+ const active=state=>(state.productionJobs||[]).filter(j=>!j.archivedAt&&!j.completedAt&&['Planlandı','Üretimde'].includes(j.status));
+ const nameKey=value=>String(value||'').trim().normalize('NFKC').toLocaleLowerCase('tr');
+ function plannedMaterials(state,job){
+  const p=state.products.find(p=>p.id===job.productId),qty=Number(job.qty);
+  if(!p||!Number.isInteger(qty)||qty<1)throw Error('Ürün ve adet geçersiz');
+  const recipe=(p.fils||[]).filter(f=>num(f.gram)>0);
+  if(!recipe.length)throw Error('Ürün reçetesinde kullanılan filament gramajı yok');
+  const usage=new Map();
+  for(const line of recipe){
+   const spool=state.fil.find(f=>f.id===line.filId);
+   if(!spool)throw Error('Reçetedeki tüm filamentleri mevcut makaralara bağla');
+   usage.set(spool.id,(usage.get(spool.id)||0)+num(line.gram)*qty/Math.max(1,num(p.qty)));
+  }
+  return [...usage].map(([spoolId,grams])=>({spoolId,grams:round(grams)}));
+ }
+ function productParts(state,p){
+  const q=Math.max(1,num(p.qty)||1),h=num(p.h)+num(p.m)/60,pr=state.set?.printers?.find(x=>x.id===p.printer)||{};
+  const rate=(v,f)=>v===undefined||v===''?num(f):num(v);
+  const parts={fil:0,el:0,lab:0,am:0,wa:0,pack:num(p.pack),alis:0,ex:(p.extras||[]).reduce((a,x)=>a+num(x.cost),0)};
+  if(p.type==='uretim'){
+   parts.fil=p.fils?p.fils.reduce((a,s)=>a+num(s.gram)*num(s.kg)/1000,0):num(p.gram)*num(p.kg)/1000;
+   parts.el=rate(p.watt,pr.watt)/1000*h*rate(p.kwh,state.set?.kwh);parts.lab=num(p.labor)*h;
+   parts.am=rate(p.amort,num(pr.life)>0?num(pr.price)/num(pr.life):0)*h;parts.wa=(parts.fil+parts.el+parts.lab+parts.am)*num(p.waste)/100;
+   for(const key of ['fil','el','lab','am','wa'])parts[key]/=q;
+  }else parts.alis=p.mode==='bulk'?num(p.bulk)/Math.max(1,num(p.bq)||1):num(p.alis);
+  return parts;
+ }
+ function estimatedCost(state,p){return Object.values(productParts(state,p)).reduce((a,v)=>a+v,0)}
+ function dateKey(value){const text=String(value||'');const match=text.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/);return match?match[3]+'-'+match[2].padStart(2,'0')+'-'+match[1].padStart(2,'0'):text.slice(0,10)}
+ function forecast(state,today,days=14){
+  const groups=new Map(),spools=new Map();const start=Date.parse(today+'T00:00:00Z')-29*86400000;
+  for(const f of state.fil||[]){const key=[f.brand||'',f.material||f.type||'',f.color||''].map(nameKey).join('|');const row=groups.get(key)||{name:[f.brand,f.material||f.type,f.color].filter(Boolean).join(' · '),remaining:0,used:0,planned:0};row.remaining+=num(f.left);groups.set(key,row);spools.set(f.id,row)}
+  for(const p of state.production||[]){const d=Date.parse(dateKey(p.date));if(!Number.isFinite(d)||d<start||d>=Date.parse(today+'T00:00:00Z')+86400000)continue;for(const m of p.materials||[]){const row=spools.get(m.spoolId);if(row)row.used+=num(m.grams)}}
+  const horizon=Date.parse(today+'T00:00:00Z')+days*86400000;
+  for(const job of active(state)){const d=Date.parse(dateKey(job.date));if(!Number.isFinite(d)||d>=horizon)continue;let materials;try{materials=plannedMaterials(state,job)}catch(_){continue}for(const m of materials){const row=spools.get(m.spoolId);if(row)row.planned+=m.grams}}
+  return [...groups.values()].map(r=>({...r,daily:round(r.used/30),daysLeft:r.used>0?round(r.remaining/(r.used/30)):null,buyGrams:Math.ceil(Math.max(0,Math.max(r.used/30*days,r.planned)-r.remaining)/1000)*1000})).sort((a,b)=>b.buyGrams-a.buyGrams||(a.daysLeft??Infinity)-(b.daysLeft??Infinity));
+ }
+ function plannedHours(state,j){if(num(j.plannedDuration)>0)return num(j.plannedDuration);const p=state.products.find(p=>p.id===j.productId);return p?round((num(p.h)+num(p.m)/60)*num(j.qty)/Math.max(1,num(p.qty))):0}
+ function schedule(state){
+  const rows=active(state).map(job=>{
+   const hours=plannedHours(state,job),day=dateKey(job.date),time=String(job.startTime||'');
+   const start=/^\d{2}:\d{2}$/.test(time)?Date.parse(day+'T'+time+':00Z'):NaN;
+   return {job,hours,day,start:Number.isFinite(start)?start:null,end:Number.isFinite(start)&&hours>0?start+hours*3600000:null,overlap:false};
+  });
+  for(const row of rows){if(!row.job.printerId||row.end==null)continue;row.overlap=rows.some(other=>other!==row&&other.job.printerId===row.job.printerId&&other.end!=null&&row.start<other.end&&other.start<row.end);}
+  return rows;
+ }
+ function printerAvailability(state,now){
+  const rows=schedule(state);
+  return (state.set.printers||[]).filter(p=>!p.removedAt).map(p=>{
+   const jobs=rows.filter(r=>r.job.printerId===p.id),ends=jobs.filter(r=>r.end!=null&&r.end>now).map(r=>r.end);
+   return {id:p.id,name:p.name,until:ends.length?Math.max(...ends):null,unscheduled:jobs.filter(r=>r.end==null).length,overlap:jobs.some(r=>r.overlap)};
+  });
+ }
+ function profitability(state){
+  return (state.products||[]).filter(p=>p.type==='uretim').map(p=>{
+   const hours=plannedHours(state,{productId:p.id,qty:1}),cost=estimatedCost(state,p),net=num(p.price)/(1+num(p.vat)/100);
+   const records=(state.production||[]).filter(x=>x.productId===p.id),stats=records.filter(x=>x.recordedProductionCost!=null);
+   const failedCost=records.reduce((a,x)=>a+(num(x.qty)===0&&num(x.failedQty)>0&&x.recordedProductionCost!=null?num(x.recordedProductionCost):num(x.failedCost)),0);
+   const actual=stats.reduce((a,x)=>a+num(x.recordedProductionCost),0),units=stats.reduce((a,x)=>a+num(x.qty),0);
+   return {id:p.id,name:p.name,cost,net,profit:net-cost,perHour:hours>0?(net-cost)/hours:null,actualUnitCost:units?actual/units:null,failedQty:records.reduce((a,x)=>a+num(x.failedQty),0),failedCost,targetMargin:p.targetMargin==null?30:num(p.targetMargin),targetPrice:num(p.targetMargin??30)<100?cost/(1-num(p.targetMargin??30)/100)*(1+num(p.vat)/100):null};
+  }).sort((a,b)=>(b.perHour??-Infinity)-(a.perHour??-Infinity));
+ }
+ function salesRanking(state){
+  const rows=new Map();
+  const docs=[...(state.invoices||[]).filter(i=>!i.cancelled),...(state.orders||[]).filter(o=>!o.deletedAt&&!o.invoiceNo&&o.status==='Onaylandı')];
+  for(const document of docs)for(const line of document.lines||[]){
+   const id=String(line.productId||line.id||line.name),p=state.products.find(p=>p.id===id);
+   const row=rows.get(id)||{id,name:line.name||p?.name||'Ürün',qty:0,total:0,profit:0,known:0};
+   const qty=num(line.qty),total=qty*num(line.price);row.qty+=qty;row.total+=total;
+   if(line.unitCost!=null&&line.vat!=null){row.profit+=total/(1+num(line.vat)/100)-qty*num(line.unitCost);row.known+=qty}rows.set(id,row);
+  }
+  return [...rows.values()].sort((a,b)=>b.qty-a.qty||b.total-a.total);
+ }
+ function stockCode(kind,id){if(!['products','fil'].includes(kind)||!id)throw Error('Stok kodu geçersiz');return 'LAYER:'+kind+':'+encodeURIComponent(id)}
+ function parseCode(value){const m=String(value||'').trim().match(/^LAYER:(products|fil):(.+)$/);if(!m)throw Error('Layer stok kodu okunamadı');return {kind:m[1],id:decodeURIComponent(m[2])}}
+ function adjustStock(state,kind,id,delta){const item=state[kind]?.find(x=>x.id===id),field=kind==='products'?'stock':'left',change=Number(delta);if(!item||!['products','fil'].includes(kind)||!Number.isFinite(change)||!change||kind==='products'&&!Number.isInteger(change))throw Error('Stok miktarı geçersiz');const next=round(num(item[field])+change);if(next<0||kind==='fil'&&num(item.weight)>0&&next>num(item.weight))throw Error('Stok sınırı aşılıyor');item[field]=next;if(kind==='fil'&&change<0)item.opened=true;return next}
+ const api={active,plannedMaterials,productParts,estimatedCost,forecast,plannedHours,schedule,printerAvailability,profitability,salesRanking,stockCode,parseCode,adjustStock};
+ if(typeof module!=='undefined')module.exports=api;else root.LayerWorkshop=api;
+})(typeof window!=='undefined'?window:globalThis);
