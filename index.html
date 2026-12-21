@@ -325,6 +325,10 @@ function img(p,cls){
   const photo=p.photo?'<img decoding="async" loading="lazy" src="'+esc(window.layerPhotoUrl?layerPhotoUrl(p.photo):p.photo)+'" alt="'+esc(p.name||'Ürün')+'">':(typeof iconSvg==='function'?iconSvg('products'):'◇');
   return '<div class="ph '+(cls||'')+'">'+photo+'</div>';
 }
+function productPhotoPicker(d){
+  const preview=d.photo?'<img src="'+esc(window.layerPhotoUrl?layerPhotoUrl(d.photo):d.photo)+'" alt="">':iconSvg('camera');
+  return '<button type="button" class="product-photo-picker" data-a="pickph"><span class="product-photo-preview" aria-hidden="true">'+preview+'</span><span class="product-photo-label">'+(d.photo?'Fotoğrafı değiştir':'Fotoğraf ekle')+'</span><span class="product-photo-action" aria-hidden="true">'+(d.photo?'↗':'+')+'</span></button><input type="file" id="file" accept="image/*" hidden>';
+}
 function byId(id){return S.products.find(function(x){return x.id===id})}
 
 function render(){
@@ -388,7 +392,7 @@ function calcHtml(){
 function drawSheet(){
   var d=draft;if(!d){$('sheet').innerHTML='';return}
   var h='<div class="sheet"><div class="bar"><button data-a="close">‹ Geri</button><b>'+(isNew?'Yeni ürün':'Ürün')+'</b><button class="pri" data-a="saveP">Kaydet</button></div><div class="body">'+
-   '<div class="ph pic" data-a="pickph" '+(d.photo?'style="background-image:url('+(window.layerPhotoUrl?layerPhotoUrl(d.photo):d.photo)+')"':'')+'>'+(d.photo?'':'📷 Fotoğraf ekle')+'<span>'+(d.photo?'Fotoğrafı değiştir':'Seç')+'</span></div><input type="file" id="file" accept="image/*" hidden>'+
+   productPhotoPicker(d)+
    '<div style="margin-bottom:10px"><label>Ürün adı</label><input data-f="name" value="'+esc(d.name)+'"></div>'+
    '<div class="g2"><div><label>Tür</label><select data-f="type"><option value="uretim"'+(d.type==='uretim'?' selected':'')+'>Kendi üretimim</option><option value="alis"'+(d.type==='alis'?' selected':'')+'>Satın aldım</option></select></div>'+
    '<div><label>Elimdeki adet</label><input type="number" min="0" data-f="stock" value="'+esc(d.stock)+'"></div>'+
@@ -568,7 +572,7 @@ function drawSheet(){
   if(d.type==='uretim'&&d.watt===undefined&&pr){d.watt=pr.watt;d.amort=num(pr.life)>0?+(num(pr.price)/num(pr.life)).toFixed(2):0}
   function F(l,f,t){return '<div><label>'+l+'</label><input type="'+(t||'number')+'" step="any" data-f="'+f+'" value="'+esc(d[f]==null?'':d[f])+'"></div>'}
   var h='<div class="sheet"><div class="bar"><button data-a="close">‹ Geri</button><b>'+(isNew?'Yeni ürün':'Ürün')+'</b><button class="pri" data-a="saveP">Kaydet</button></div><div class="body">'+
-   '<div class="ph pic" data-a="pickph" '+(d.photo?'style="background-image:url('+(window.layerPhotoUrl?layerPhotoUrl(d.photo):d.photo)+')"':'')+'>'+(d.photo?'':'📷 Fotoğraf ekle')+'<span>'+(d.photo?'Fotoğrafı değiştir':'Seç')+'</span></div><input type="file" id="file" accept="image/*" hidden>'+
+   productPhotoPicker(d)+
    '<div style="margin-bottom:10px"><label>Ürün adı</label><input data-f="name" value="'+esc(d.name)+'"></div>'+
    '<div class="g2"><div><label>Tür</label><select data-f="type"><option value="uretim"'+(d.type==='uretim'?' selected':'')+'>Kendi üretimim</option><option value="alis"'+(d.type==='alis'?' selected':'')+'>Satın aldım</option></select></div>'+F('Elimdeki adet','stock')+'</div>';
   if(d.type==='uretim'){
@@ -627,6 +631,7 @@ function parts(p){
 function pendN(){return S.baskets.filter(function(b){return b.status==='pend'}).length}
 function iconSvg(name){
   var paths={
+    camera:'<rect x="3" y="6" width="18" height="15" rx="2"/><path d="M8 6l2-3h4l2 3"/><circle cx="12" cy="13" r="3"/>',
     bell:'<path d="M5 18h14l-2-3V9a5 5 0 0 0-10 0v6zM10 21h4"/>',
     purchase:'<path d="M3 5h18v10H3zM7 15v5h10v-5M8 9h8m-4-3v6"/>',
     arrows:'<path d="M3 7h16l-4-4m4 4-4 4M21 17H5l4-4m-4 4 4 4"/>',
@@ -742,7 +747,7 @@ function drawSheet(){
   if(d.type==='uretim'&&d.watt===undefined&&pr){d.watt=pr.watt;d.amort=num(pr.life)>0?+(num(pr.price)/num(pr.life)).toFixed(2):0}
   function F(l,f,t){return '<div><label>'+l+'</label><input type="'+(t||'number')+'" step="any" data-f="'+f+'" value="'+esc(d[f]==null?'':d[f])+'"></div>'}
   var h='<div class="sheet"><div class="bar"><button data-a="close">‹ Geri</button><b>'+(isNew?'Yeni ürün':'Ürün')+'</b><button class="pri" data-a="saveP">Kaydet</button></div><div class="body">'+
-   '<div class="ph pic" data-a="pickph" '+(d.photo?'style="background-image:url('+(window.layerPhotoUrl?layerPhotoUrl(d.photo):d.photo)+')"':'')+'>'+(d.photo?'':'📷 Fotoğraf ekle')+'<span>'+(d.photo?'Fotoğrafı değiştir':'Seç')+'</span></div><input type="file" id="file" accept="image/*" hidden>'+
+   productPhotoPicker(d)+
    '<div style="margin-bottom:10px"><label>Ürün adı</label><input data-f="name" value="'+esc(d.name)+'"></div>'+
    '<div class="g2"><div><label>Kategori</label><select data-f="cat">'+opt([['','Kategori seç']].concat(CATS.map(function(c){return [c,c]})),d.cat||'')+'</select></div><div><label>Tür</label><select data-f="type"><option value="uretim"'+(d.type==='uretim'?' selected':'')+'>Kendi üretimim</option><option value="alis"'+(d.type==='alis'?' selected':'')+'>Satın aldım</option></select></div>'+F('Elimdeki adet','stock')+'</div>';
   if(d.type==='uretim'){
@@ -1018,7 +1023,7 @@ input,select{min-height:42px;border-radius:var(--radius-sm);background:var(--car
 @media(max-width:420px){.dashboard-kpi{min-height:96px;padding:11px}.dashboard-kpi small{font-size:11px}.dashboard-finance>div{gap:4px;padding:10px}.filament-overview{gap:8px}.filament-overview>article{min-height:92px;padding:12px}.filament-overview b{font-size:21px}.filament-toolbar{align-items:stretch;flex-direction:column;gap:7px}.filament-search{max-width:none}.spool-card{padding:13px}.spool-actions{grid-template-columns:1fr 1fr}.spool-actions button:last-child{grid-column:1/-1}.purchase-forecast{grid-template-columns:1fr}.purchase-forecast>strong{grid-column:auto;grid-row:auto}.grid3{grid-template-columns:minmax(0,1fr)}}
 </style>
 <link rel="stylesheet" href="studio.css?v=7">
-<link rel="stylesheet" href="management.css?v=8">
+<link rel="stylesheet" href="management.css?v=9">
 <script src="management-model.js?v=3"></script>
 <script src="management-ui.js?v=4"></script>
 <script src="crm.js?v=3"></script>
