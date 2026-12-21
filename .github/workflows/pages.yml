@@ -38,7 +38,7 @@ jobs:
       - name: Stage public web files
         run: |
           mkdir public-site
-          cp index.html management-model.js management-ui.js management.css features.js cloud-v2.js sync-model.js sync-storage.js supabase-config.js studio.css layer.svg manifest.webmanifest sw.js public-site/
+          cp index.html management-model.js management-ui.js crm.js management.css features.js cloud-v2.js sync-model.js sync-storage.js supabase-config.js studio.css layer.svg manifest.webmanifest sw.js public-site/
           cp -r icons public-site/
           mkdir -p public-site/updates
       - name: Package automatic mobile update
