@@ -1,5 +1,5 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');
-const W=require('../workshop-model'),Sync=require('../sync-model');
+const W=require('../workshop-model'),D=require('../erp-domain'),Sync=require('../sync-model');
 function fixture(){return Sync.normalize({products:[{id:'p',name:'Figür',type:'uretim',stock:2,qty:2,h:4,kwh:3,watt:100,price:100,vat:0,fils:[{filId:'f',kg:600,gram:40}],extras:[]}],fil:[{id:'f',brand:'Bambu',material:'PLA',color:'Kırmızı',weight:1000,left:1000}],filPurchases:[{id:'purchase',spoolId:'f',cost:600,grams:1000}],productionJobs:[{id:'job',productId:'p',printerId:'printer',name:'Figür',qty:4,status:'Planlandı'}],production:[],set:{kwh:3,printers:[{id:'printer',name:'Bambu Lab P2S',hours:0}]}})}
 test('forecasts use linked recorded consumptions and only recommend a positive shortage',()=>{
  const s=fixture();s.fil[0].left=50;s.production=[{id:'a',date:'20.12.2026',materials:[{spoolId:'f',grams:600}]},{id:'b',date:'2026-10-01',materials:[{spoolId:'f',grams:5000}]}];
@@ -28,4 +28,55 @@ test('cost preserves legacy comma decimal values',()=>{
 test('known failed-only print costs increase actual unit cost and default proposed price uses 30% margin',()=>{
  const s=fixture();s.production=[{id:'ok',productId:'p',qty:2,failedQty:0,recordedProductionCost:20},{id:'fail',productId:'p',qty:0,failedQty:2,recordedProductionCost:10,failedCost:3}];
  const result=W.profitability(s)[0];assert.equal(result.actualUnitCost,15);assert.equal(result.failedCost,10);assert.equal(result.failedQty,2);assert.equal(result.targetMargin,30);assert.equal(Math.round(result.targetPrice*100),1800);
+});
+
+const start='2026-12-21T10:00:00Z',finish='2026-12-21T12:00:00Z';
+function report(state,at,extra={}){return {state,task:'Figür.3mf',taskId:'123',percent:state==='FINISH'?100:10,reportedAt:at,...extra}}
+function armed(){const state=fixture();W.arm(state,state.productionJobs[0],'Figür.3mf',start);return state}
+test('Bambu success requires observed matching running task and deducts planned material once',()=>{
+ const s=armed();assert.deepEqual(s.productionJobs[0].bambuAutomation.materials,[{spoolId:'f',grams:80}]);
+ assert.equal(W.processReport(s,'printer',report('FINISH',finish),'session',D),null);assert.equal(s.products[0].stock,2);
+ W.processReport(s,'printer',report('RUNNING',start),'session',D);
+ const result=W.processReport(s,'printer',report('FINISH',finish),'session',D);
+ assert.equal(result.source,'Bambu Lab');assert.equal(result.materialSource,'Planlanan reçete');assert.equal(s.products[0].stock,6);assert.equal(s.fil[0].left,920);assert.equal(s.set.printers[0].hours,2);
+ assert.equal(W.processReport(s,'printer',report('FINISH',finish),'session',D),null);assert.equal(s.production.length,1);assert.equal(s.fil[0].left,920);
+});
+test('failed or disconnected Bambu task is reviewed without stock deduction',()=>{
+ for(const variant of ['failed','new session','wrong task','incomplete progress']){
+  const s=armed();W.processReport(s,'printer',report('RUNNING',start),'session',D);
+  const r=variant==='failed'?report('FAILED',finish):variant==='wrong task'?report('RUNNING',finish,{task:'OTHER'}):report('FINISH',finish,{percent:variant==='incomplete progress'?95:100});
+  W.processReport(s,'printer',r,variant==='new session'?'other':'session',D);
+  assert.equal(s.production.length,0);assert.equal(s.products[0].stock,2);assert.equal(s.fil[0].left,1000);assert(s.productionJobs[0].bambuReview);
+ }
+});
+test('insufficient stock is rejected at arm and after safe concurrent changes',()=>{
+ const s=fixture();s.fil[0].left=20;assert.throws(()=>W.arm(s,s.productionJobs[0],'Figür.3mf',start));
+ const next=armed();W.processReport(next,'printer',report('RUNNING',start),'session',D);next.fil[0].left=20;
+ W.processReport(next,'printer',report('FINISH',finish),'session',D);assert.equal(next.products[0].stock,2);assert(next.productionJobs[0].bambuReview);
+});
+test('partial MQTT reports retain task identity but reset it when a new run starts',()=>{
+ let p=W.normalizeReport(null,{print:{gcode_state:'RUNNING',subtask_name:'Figür',subtask_id:'0',mc_percent:10,mc_remaining_time:30}},start);
+ p=W.normalizeReport(p,{print:{mc_percent:50}},finish);assert.equal(p.task,'Figür');assert.equal(p.remainingMinutes,30);assert.equal(p.percent,50);
+ p=W.normalizeReport(p,{print:{gcode_state:'FINISH',mc_percent:100}},finish);p=W.normalizeReport(p,{print:{gcode_state:'PREPARE'}},finish);assert.equal(p.task,'');assert.equal(p.percent,null);
+});
+test('bridge retry after a lost acknowledgement does not replay stock deduction',async()=>{
+ const {commitReport}=require('./bambu-bridge.cjs');const s=armed();
+ W.processReport(s,'printer',report('RUNNING',start),'session',D);
+ let remote=s,applies=0;
+ const db={rpc:async(name,args)=>{
+  if(name==='layer_get_state')return {data:{payload:Sync.clone(remote)}};
+  applies++;
+  const next=Sync.clone(remote);
+  for(const change of args.p_changes){
+   const list=change.kind==='printers'?next.set.printers:next[change.kind];
+   if(change.action==='create'){list.push(change.data);continue}
+   const row=list.find(r=>(r.id||r.no)===change.id);
+   for(const f of change.fields){if(f.mode==='delta')row[f.key]=Number(row[f.key]||0)+f.delta;else if(f.remove)delete row[f.key];else row[f.key]=f.value;}
+  }
+  remote=next;
+  if(applies===1)return {error:{message:'lost response'}};
+  return {data:{payload:next}};
+ }};
+ await commitReport(db,'printer',report('FINISH',finish),'session');
+ assert.equal(remote.production.length,1);assert.equal(remote.products[0].stock,6);assert.equal(remote.fil[0].left,920);assert.equal(applies,1);
 });
