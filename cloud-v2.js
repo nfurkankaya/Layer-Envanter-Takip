@@ -6,7 +6,7 @@
  const $=id=>document.getElementById(id);let releaseTabLock;
  async function claimTab(id){if(releaseTabLock)return;if(!navigator.locks)throw Error('Bu tarayıcı güvenli sekme kilidini desteklemiyor. Güncel Chrome/Safari veya yeni Layer uygulamasını kullan.');const acquired=await new Promise((resolve,reject)=>navigator.locks.request('layer-editor-'+id,{ifAvailable:true},lock=>{if(!lock){resolve(false);return;}resolve(true);return new Promise(release=>releaseTabLock=release);}).catch(reject));if(!acquired)throw Error('Layer bu tarayıcıda başka sekmede açık. Bekleyen kayıtları korumak için diğer sekmeyi kapatıp burada tekrar aç.');}
  function gate(title,body){document.body.classList.remove('cloud-ready');$('cloud-gate').hidden=false;$('cloud-gate').innerHTML='<section class="cloud-card"><h1>'+title+'</h1>'+body+'<p id="cloud-message" role="status"></p></section>';}
- function say(text,error=false){const login=$('cloud-message');if(login)login.textContent=text;let status=$('layer-sync-status');if(!status){status=document.createElement('div');status.id='layer-sync-status';status.setAttribute('role','status');document.body.appendChild(status);}status.textContent=text;status.dataset.error=String(error);}
+ function say(text,error=false,kind=''){const login=$('cloud-message');if(login)login.textContent=text;let status=$('layer-sync-status');if(!status){status=document.createElement('div');status.id='layer-sync-status';status.setAttribute('role','status');document.body.appendChild(status);}status.textContent=text;status.dataset.error=String(error);status.dataset.kind=kind;status.hidden=!error;}
  function dirty(){return !!transaction||!!base&&!model.equal(model.diff(base,S),[]);}
  window.layerHasUnsyncedChanges=()=>busy||blocked||dirty();
  function persist(){if(!userId)return Promise.resolve();const state={base:copy(base),desired:copy(S),transaction:transaction?copy(transaction):null,blocked};saveTail=saveTail.catch(()=>{}).then(()=>LayerOutbox.put(userId,state));return saveTail;}
@@ -16,7 +16,7 @@
  function draw(){cache();if(!formOpen()&&window.render)render();}
  function download(name,data){const blob=new Blob([JSON.stringify(data,null,1)],{type:'application/json'});if(window.shareLayerBackup)return window.shareLayerBackup(name,blob);const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);}
  function conflict(error){blocked=true;say('Kayıt çakışması: '+(error.message||error)+'. Değişikliklerin bu cihazda korunuyor.',true);persist().catch(()=>{});let panel=$('layer-conflict');if(panel)return;panel=document.createElement('section');panel.id='layer-conflict';panel.className='layer-conflict';panel.innerHTML='<b>Bu işlem otomatik birleştirilemedi</b><p></p><button id="conflict-download">Yerel değişiklikleri indir</button><button id="conflict-refresh">Güncel kaydı al</button>';panel.querySelector('p').textContent=error.message||String(error);document.body.appendChild(panel);$('conflict-download').onclick=()=>download('layer-bekleyen-degisiklikler.json',{base,desired:S,transaction});$('conflict-refresh').onclick=async()=>{if(!confirm('Yerel değişiklikler ayrı kurtarma kopyasında korunacak. Ekrandaki kayıtları buluttan yeniden yüklemek istiyor musun?'))return;try{await LayerOutbox.put(userId+'-recovery-'+Date.now(),{base,desired:copy(S),transaction});transaction=null;blocked=false;base=null;if(typeof draft!=='undefined')draft=null;if($('sheet'))$('sheet').innerHTML='';$('feature-modal')?.remove();await refresh(true);panel.remove();}catch(e){say(e.message,true);}};}
- window.save=function(){if(!base){toast('Bulut verisi henüz hazır değil.');return false;}if(blocked){toast('Önce kayıt çakışmasını çöz.');return false;}model.normalize(S);cache();say(navigator.onLine?'Değişiklikler kaydediliyor…':'Çevrimdışı · Değişiklikler bu cihazda bekliyor.',!navigator.onLine);persist().then(()=>{clearTimeout(timer);timer=setTimeout(flush,250);}).catch(e=>conflict(Error('Cihaza güvenli kayıt yapılamadı: '+e.message)));return true;};
+ window.save=function(){if(!base){toast('Bulut verisi henüz hazır değil.');return false;}if(blocked){toast('Önce kayıt çakışmasını çöz.');return false;}model.normalize(S);cache();say(navigator.onLine?'Değişiklikler kaydediliyor…':'Çevrimdışı · Değişiklikler bu cihazda bekliyor.',!navigator.onLine,'connection');persist().then(()=>{clearTimeout(timer);timer=setTimeout(flush,250);}).catch(e=>conflict(Error('Cihaza güvenli kayıt yapılamadı: '+e.message)));return true;};
  async function flush(){
   if(!userId||busy||blocked||!base||!navigator.onLine)return;
   if(!dirty())return;
@@ -30,7 +30,7 @@
    let next;try{next=model.rebase(sentTransaction.original,S,result.payload);}catch(e){base=copy(result.payload);transaction=null;throw e;}
    base=copy(result.payload);revision=Number(result.revision);S=next;transaction=null;
    await persist();await media.resolve(S);draw();say('Buluta kaydedildi · Cihazlar eşitleniyor.');
-  }catch(error){if(!(!error.code&&/fetch|network|offline|timeout|connection/i.test(error.message||'')||error.code==='40P01')){conflict(error);}else{say('Bağlantı kurulamadı. İşlem güvenli kuyrukta; yeniden denenecek.',true);clearTimeout(timer);timer=setTimeout(flush,5000);}}
+  }catch(error){if(!(!error.code&&/fetch|network|offline|timeout|connection/i.test(error.message||'')||error.code==='40P01')){conflict(error);}else{say('Bağlantı kurulamadı. İşlem güvenli kuyrukta; yeniden denenecek.',true,'connection');clearTimeout(timer);timer=setTimeout(flush,5000);}}
   finally{busy=false;}
   if(!blocked&&dirty()&&!timer)timer=setTimeout(flush,250);
   else if(!blocked&&dirty()&&navigator.onLine){clearTimeout(timer);timer=setTimeout(flush,1000);}
@@ -38,14 +38,14 @@
  async function refresh(force=false){
   if(!userId||loading||busy||blocked||!navigator.onLine||!force&&(dirty()||formOpen()))return;
   loading=true;
-  try{const result=await call('layer_get_state');if(!force&&Number(result.revision)<=revision)return;
+  try{const result=await call('layer_get_state');if(!force&&Number(result.revision)<=revision){if(!busy&&!dirty()&&navigator.onLine&&document.getElementById('layer-sync-status')?.dataset.kind==='connection')say('Canlı eşitleme bağlı.');return;}
    // A user may have edited while this read was in flight.
    if(!force&&(busy||blocked||dirty()||formOpen()))return;
    await media.resolve(result.payload);if(!force&&(busy||blocked||dirty()||formOpen()))return;
    base=copy(result.payload);revision=Number(result.revision);S=copy(result.payload);window.normalizeAppData?.();model.normalize(S);await persist();draw();say('Canlı eşitleme bağlı.');
   }finally{loading=false;}
  }
- function realtime(){if(channel)db.removeChannel(channel);channel=db.channel('layer-record-changes').on('postgres_changes',{event:'INSERT',schema:'public',table:'layer_requests'},()=>{refresh().catch(e=>say(e.message,true));}).subscribe(status=>{if(status==='SUBSCRIBED')refresh().catch(()=>{});else if(['CHANNEL_ERROR','TIMED_OUT'].includes(status))say('Canlı bağlantı yenileniyor; kayıtlar düzenli kontrol ediliyor.',true);});}
+ function realtime(){if(channel)db.removeChannel(channel);channel=db.channel('layer-record-changes').on('postgres_changes',{event:'INSERT',schema:'public',table:'layer_requests'},()=>{refresh().catch(()=>{});}).subscribe(status=>{if(status==='SUBSCRIBED')refresh().catch(()=>{});});}
  async function workspace(session){
   const membership=await db.from('workspace_members').select('user_id').eq('user_id',session.user.id).maybeSingle();if(membership.error)throw membership.error;if(!membership.data)throw Error('Bu hesap atölyeye yetkili değil.');
   await claimTab(session.user.id);userId=session.user.id;
@@ -76,7 +76,7 @@
  document.addEventListener('click',()=>setTimeout(recoveryButton,0));
  window.addEventListener('beforeunload',event=>{if(window.layerHasUnsyncedChanges()){event.preventDefault();event.returnValue='';}});
  window.addEventListener('online',()=>{flush();refresh().catch(()=>{});});
- window.addEventListener('offline',()=>say('Çevrimdışı · Değişiklikler bu cihazda bekliyor.',true));
+ window.addEventListener('offline',()=>{if(dirty())say('Çevrimdışı · Değişiklikler bu cihazda bekliyor.',true,'connection');});
  document.addEventListener('visibilitychange',()=>{if(!document.hidden){flush();refresh().catch(()=>{});}});
  setInterval(()=>{if(!document.hidden){flush();refresh().catch(()=>{});if(base)media.resolve(S).catch(()=>{});}},30000);
  document.addEventListener('DOMContentLoaded',()=>start().catch(e=>{gate('Bağlantı kurulamadı','<p>İnternet bağlantını kontrol et ve sayfayı tekrar aç. Bekleyen kayıtlar bu cihazda korunur.</p>');say(e.message,true);}));

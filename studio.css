@@ -137,5 +137,5 @@ html[data-prod=list] .product-stock{align-self:center;margin:0;text-align:end}
 /* Persistent sync feedback: never hide a failed save behind the login screen. */
 #layer-sync-status{position:fixed;bottom:calc(10px + env(safe-area-inset-bottom));right:12px;max-width:min(440px,calc(100vw - 24px));padding:8px 12px;border:1px solid #a7b8ad;border-radius:12px;background:#f1f7f2;color:#224a32;font-size:12px;z-index:1000;box-shadow:0 4px 18px #0001;pointer-events:none}
 #layer-sync-status[data-error=true]{background:#fff2df;border-color:#c98a31;color:#713b09;pointer-events:auto}
-body:not(.cloud-ready) #layer-sync-status{display:none}
+body:not(.cloud-ready) #layer-sync-status,#layer-sync-status[hidden]{display:none}
 .layer-conflict{position:fixed;bottom:65px;right:12px;z-index:1200;max-width:min(420px,calc(100vw - 24px));padding:18px;background:var(--card,#fff);color:var(--ink,#222);border:2px solid #c98a31;border-radius:14px;box-shadow:0 12px 40px #0003}.layer-conflict p{overflow-wrap:anywhere}.layer-conflict button{margin:4px;min-height:44px}
