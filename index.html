@@ -306,8 +306,9 @@ function vSell(){
 }
 function vIrs(){
   if(!S.invoices.length)return '<div class="empty">Henüz irsaliye yok.<br>Sepeti onayladığında burada görünür.</div>';
-  return '<div class="box">'+S.invoices.slice().reverse().map(function(i){
-   return '<div class="line" style="cursor:pointer" data-a="inv" data-id="'+i.no+'"><div class="grow"><b>'+esc(i.no)+'</b> '+(i.cancelled?'<span class="tag neg">İptal</span>':'')+'<br><small style="color:var(--mut)">'+esc(i.cust||'-')+'</small></div></div>'}).join('')+'</div>';
+  const active=S.invoices.filter(i=>!i.deletedAt),removed=S.invoices.filter(i=>i.deletedAt);
+  function row(i,deleted){return '<div class="invoice-list-row"><button class="invoice-list-main" data-a="inv" data-id="'+esc(i.no)+'"><b>'+esc(i.no)+'</b><small>'+esc(i.cust||'-')+' · '+esc(i.date||'')+'</small>'+(i.cancelled?'<span class="tag neg">İptal</span>':'')+'</button><button class="sm '+(deleted?'':'dan')+'" data-x="'+(deleted?'invoice-restore':'invoice-delete')+'" data-id="'+esc(i.no)+'">'+(deleted?'Geri al':'Sil')+'</button></div>'}
+  return '<section class="box"><h2>İrsaliyeler</h2>'+(active.length?active.slice().reverse().map(i=>row(i,false)).join(''):'<div class="empty">Aktif irsaliye yok.</div>')+'</section><details class="box settings-fold"><summary>Silinen irsaliyeler ('+removed.length+')</summary><p class="about-note">Silinen belgelerin satış ve stok geçmişi korunur.</p>'+(removed.length?removed.slice().reverse().map(i=>row(i,true)).join(''):'<small>Silinen irsaliye yok.</small>')+'</details>';
 }
 function vSet(){
   var P=[['Bambu Lab A1 Mini',80],['Bambu Lab P1S',105],['Bambu Lab X1C',105],['Creality K1',100],['Creality Ender 3 / V3 SE',125],['Orta boy kapalı yazıcı (genel)',200]];
@@ -353,7 +354,7 @@ function showInv(no){
   $('sheet').innerHTML='<div class="sheet invoice-print-area"><div class="bar"><button data-a="closeI">‹ Geri</button><b>'+i.no+'</b><button class="pri" data-x="invoice-print">İrsaliye çıktısı al</button></div><div class="body"><header class="invoice-heading"><h1>ÜRÜN İRSALİYESİ</h1><b>'+esc(i.no)+'</b></header><div class="invoice-meta"><div><b>İrsaliye tarihi</b><br>'+esc(i.date)+'</div><div><b>Müşteri</b><br>'+esc(i.cust||'-')+'</div>'+(i.custPhone?'<div><b>Telefon</b><br>'+esc(i.custPhone)+'</div>':'')+(i.custEmail?'<div><b>E-posta</b><br>'+esc(i.custEmail)+'</div>':'')+'</div>'+(i.cancelled?'<p class="neg"><b>İptal edildi, ürünler stoğa geri eklendi.</b></p>':'')+
   '<div class="box">'+i.lines.map(function(l){var p=byId(l.id)||{};return '<div class="line">'+img(p,'th')+'<div class="grow"><b>'+esc(l.name)+'</b><br><small style="color:var(--mut)">'+l.qty+' × '+fmt(l.price)+'</small></div><b>'+fmt(l.qty*l.price)+'</b></div>'}).join('')+'</div>'+
   '<div class="calc"><div><span>Sepet toplamı</span><b>'+fmt(i.total)+'</b></div><div><span>Toplam maliyet</span><span>'+fmt(i.cost)+'</span></div><div><span>Kâr</span><b class="pos">'+fmt(i.profit)+'</b></div></div>'+
-  (i.cancelled?'':'<div style="margin-top:16px"><button class="dan" data-a="cancelI" data-id="'+i.no+'">İrsaliyeyi iptal et, stoğa geri ekle</button></div>')+'</div></div>';
+  (i.deletedAt?'<div class="row invoice-document-actions"><button data-x="invoice-restore" data-id="'+esc(i.no)+'">İrsaliyeyi geri al</button></div>':'<div class="row invoice-document-actions">'+(i.cancelled?'':'<button class="dan" data-a="cancelI" data-id="'+esc(i.no)+'">İptal et, stoğa geri ekle</button>')+'<button class="dan" data-x="invoice-delete" data-id="'+esc(i.no)+'">İrsaliyeyi sil</button></div>')+'</div></div>';
 }
 function resize(file,cb){
   var r=new FileReader();r.onload=function(){var im=new Image();im.onload=function(){
@@ -557,6 +558,10 @@ function parts(p){
 function pendN(){return S.baskets.filter(function(b){return b.status==='pend'}).length}
 function iconSvg(name){
   var paths={
+    calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 2v6M17 2v6M3 11h18M8 15h2m4 0h2m-8 3h2"/>',
+    people:'<circle cx="9" cy="8" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5"/>',
+    truck:'<path d="M3 5h12v12H3zM15 9h4l3 4v4h-7M6 17v2m13-2v2"/><circle cx="7" cy="19" r="2"/><circle cx="18" cy="19" r="2"/>',
+    quote:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3m3 0 2 2"/>',
     products:'<path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m4.4 7.6 7.6 4.3 7.6-4.3M12 12v9M8 5.2l8 4.5"/>',
     production:'<path d="m3 7 9-5 9 5-9 5zM3 12l9 5 9-5M3 17l9 5 9-5"/>',
     orders:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v4H9zM8 12h8M8 16h5"/>',
@@ -714,14 +719,11 @@ function vSum(){
   return h;
 }
 function vAbout(){
-  return '<section class="about-hero"><div class="about-mark">'+iconSvg('spark')+'</div><h2>Layer Envanter Takip</h2><div class="about-note">Atölye ürünlerini, stoklarını, sepetlerini ve irsaliyelerini tek yerde takip et.</div></section>'+
-    '<div class="box"><h2>Görünüm</h2><h3>Panel tasarımı</h3>'+viewSwitch('design')+'<h3>Tema</h3>'+viewSwitch('theme')+'</div><div class="box"><h2>Uygulama</h2>'+[
-      ['cloud','Bulut eşitleme','Kayıtlar Supabase bulutunda saklanır; aynı hesapla diğer cihazlardan da güncel veriye ulaşırsın.'],
-      ['phone','Cihazlar','Telefon ve bilgisayardan giriş yapabilirsin. Bilgisayarının açık kalması gerekmez; cihazların internete bağlı olsun.'],
-      ['shield','Veri güvenliği','Kayıtlar yalnızca uygulama hesabıyla okunur. Bu bölümdeki yedek indirme işlemi mevcut verileri değiştirmez.']
-    ].map(function(x){return '<div class="about-row"><span class="about-dot">'+iconSvg(x[0])+'</span><div><b>'+x[1]+'</b><div class="about-note">'+x[2]+'</div></div></div>'}).join('')+'</div>'+
-    '<div class="box bkp-card"><h2>Veri yedekleme ve geri yükleme</h2><div class="about-note">Bulut kayıtlarının JSON kopyasını indir. Günlük otomatik ve manuel yedekleri buradan geri yükleyebilirsin.</div><div class="row" style="margin-top:12px"><button class="pri" data-x="backup-export">JSON yedeğini indir</button><button class="sm" data-x="backup">Şimdi yedek al</button><label class="sm">Dosyadan geri yükle<input type="file" accept="application/json" data-xfile="restore"></label></div><h3>Yedek geçmişi</h3>'+(S.backups&&S.backups.length?S.backups.slice().reverse().map(function(b,i){return '<div class="line"><span>'+esc(b.date)+' · '+esc(b.label)+'</span><button class="sm" data-x="backup-restore" data-i="'+(S.backups.length-1-i)+'">Geri yükle</button></div>'}).join(''):'<small>Henüz alınmış yedek yok.</small>')+'</div>'+
-    '<div class="about-note" style="text-align:center;padding:12px 6px">Layer Envanter Takip · Web uygulaması</div>';
+  return '<section class="box"><h2>Görünüm</h2><h3>Panel tasarımı</h3>'+viewSwitch('design')+'<h3>Tema</h3>'+viewSwitch('theme')+'</section>'+
+    '<section class="box bkp-card"><h2>Veri yedekleme ve geri yükleme</h2>'+
+    '<details class="settings-fold"><summary>Yedek indir</summary><p class="about-note">Fotoğraflar dahil taşınabilir JSON yedeği.</p><div class="row"><button class="pri" data-x="backup-export">JSON yedeğini indir</button><button class="sm" data-x="backup">Şimdi bulut yedeği al</button></div></details>'+
+    '<details class="settings-fold"><summary>Yedek yükle</summary><p class="about-note">Geri yükleme öncesi kurtarma yedeği oluşturulur.</p><label class="sm">JSON dosyası seç<input type="file" accept="application/json" data-xfile="restore"></label></details>'+
+    '<details class="settings-fold"><summary>Yedek geçmişi ('+(S.backups||[]).length+')</summary>'+((S.backups||[]).length?S.backups.slice().reverse().map(function(b,i){return '<div class="line"><span>'+esc(b.date)+' · '+esc(b.label||'Yedek')+'</span><button class="sm" data-x="backup-restore" data-i="'+(S.backups.length-1-i)+'">Geri yükle</button></div>'}).join(''):'<small>Henüz alınmış yedek yok.</small>')+'</details></section>';
 }
 /* ---- olaylar ---- */
 document.addEventListener('click',function(ev){
@@ -938,12 +940,12 @@ input,select{min-height:42px;border-radius:var(--radius-sm);background:var(--car
 @media(max-width:420px){.dashboard-kpi{min-height:96px;padding:11px}.dashboard-kpi small{font-size:11px}.dashboard-finance>div{gap:4px;padding:10px}.filament-overview{gap:8px}.filament-overview>article{min-height:92px;padding:12px}.filament-overview b{font-size:21px}.filament-toolbar{align-items:stretch;flex-direction:column;gap:7px}.filament-search{max-width:none}.spool-card{padding:13px}.spool-actions{grid-template-columns:1fr 1fr}.spool-actions button:last-child{grid-column:1/-1}.purchase-forecast{grid-template-columns:1fr}.purchase-forecast>strong{grid-column:auto;grid-row:auto}.grid3{grid-template-columns:minmax(0,1fr)}}
 </style>
 <link rel="stylesheet" href="studio.css?v=7">
-<link rel="stylesheet" href="management.css?v=3">
-<script src="management-model.js?v=1"></script>
-<script src="management-ui.js?v=1"></script>
+<link rel="stylesheet" href="management.css?v=4">
+<script src="management-model.js?v=2"></script>
+<script src="management-ui.js?v=2"></script>
 <script src="crm.js?v=2"></script>
-<script src="erp-planning.js?v=1"></script>
-<script src="features.js?v=22"></script>
+<script src="erp-planning.js?v=2"></script>
+<script src="features.js?v=23"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-config.js"></script>
 <script src="sync-model.js?v=2"></script>

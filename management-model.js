@@ -21,5 +21,10 @@
   const total=rows.reduce((s,x)=>s+x.total,0),cost=rows.reduce((s,x)=>s+x.cost,0),expense=expenses.reduce((s,x)=>s+number(x.amount),0);
   return {rows,expenses,total,cost,expense,result:total-cost-expense,unknownDates:documents.filter(x=>!day(x.date)).length};
  }
- const api={day,today,inPeriod,report};if(typeof module!=='undefined')module.exports=api;else root.LayerManagementModel=api;
+ function productAnalysis(state,unitCost,unitNet,period='all',now=new Date()){
+  const rows=new Map((state.products||[]).map(p=>{const stock=Math.max(0,number(p.stock)),cost=number(unitCost(p)),price=number(unitNet(p,p.price));return [String(p.id),{id:String(p.id),name:p.name,stock,unitCost:cost,stockCost:stock*cost,potential:stock*price,profit:stock*(price-cost),sold:0,revenue:0}];}));
+  for(const invoice of state.invoices||[]){if(invoice.cancelled||!inPeriod(invoice.date,period,now))continue;for(const line of invoice.lines||[]){const id=String(line.productId||line.id||line.name);if(!rows.has(id))rows.set(id,{id,name:line.name||'Eski ürün',stock:0,unitCost:null,stockCost:0,potential:0,profit:0,sold:0,revenue:0});const row=rows.get(id);row.sold+=number(line.qty);row.revenue+=number(line.qty)*number(line.price);}}
+  return [...rows.values()].sort((a,b)=>b.profit-a.profit||String(a.name).localeCompare(String(b.name),'tr'));
+ }
+ const api={day,today,inPeriod,report,productAnalysis};if(typeof module!=='undefined')module.exports=api;else root.LayerManagementModel=api;
 })(typeof window!=='undefined'?window:globalThis);

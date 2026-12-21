@@ -1,5 +1,8 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {day,today,inPeriod,report}=require('../management-model');
+test('product report separates current stock potential from historical sales and retains deleted invoice revenue',()=>{
+ const {productAnalysis}=require('../management-model');const state={products:[{id:'p',name:'Anahtarlık',stock:3,price:50}],invoices:[{deletedAt:'2026-12-18',date:'2026-12-18',lines:[{id:'p',qty:2,price:40}]},{cancelled:true,date:'2026-12-18',lines:[{id:'p',qty:1,price:40}]},{date:'2025-01-01',lines:[{id:'p',qty:5,price:40}]}]};const row=productAnalysis(state,()=>10,(_p,x)=>x,'month',new Date('2026-12-18T12:00:00Z'))[0];assert.deepEqual([row.stockCost,row.potential,row.profit,row.sold,row.revenue],[30,150,120,2,80]);
+});
 test('calendar dates accept legacy Turkish records and reject impossible dates',()=>{
  assert.equal(day('18.12.2026 10:12:00'),'2026-12-18');assert.equal(day('2026-12-18T10:12:00Z'),'2026-12-18');assert.equal(day('31.02.2026'),null);assert.equal(day('not a date'),null);
 });
