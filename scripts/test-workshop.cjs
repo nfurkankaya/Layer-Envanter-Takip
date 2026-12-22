@@ -77,6 +77,29 @@ test('reviewed cloud print can be imported by explicit confirmation data and can
  assert.equal(s.products[0].stock,5);assert.equal(s.fil[0].left,930);assert.equal(s.production[0].bambuCloudTaskId,'review123');
  assert.throws(()=>W.cloudReviewTask(s,p,task,'p',3,[{spoolId:'f',grams:70}],D),/daha önce/);assert.equal(s.fil[0].left,930);
 });
+test('smart AMS recognizes unique basic color categories and legacy PLA strings, but keeps ambiguous spools pending',()=>{
+ const s=fixture();s.fil=[{id:'red',brand:'Creality Ender',material:'Bambu Lab · PLA+',color:'Kırmızı',opened:true,left:1000},{id:'yellow',brand:'Filamix',material:'PLA+',color:'Sarı',opened:true,left:1000},{id:'glow',brand:'Creality',material:'PLA',color:'Luminous Sarı',opened:false,left:1000},{id:'black1',brand:'Creality',material:'PLA',color:'Siyah',opened:true,left:1000},{id:'black2',brand:'eSUN',material:'PLA',color:'Siyah',opened:true,left:1000}];
+ assert.equal(W.smartSpool(s,{type:'PLA',color:'#F72323'}).spoolId,'red');
+ assert.equal(W.smartSpool(s,{type:'PLA',color:'#FFF144'}).spoolId,'yellow');
+ assert.equal(W.smartSpool(s,{type:'PLA',color:'#161616'}).spoolId,null);
+ assert.equal(W.smartSpool(s,{type:'PLA',color:'#161616',brand:'ESUN'}).spoolId,'black2');
+ assert.equal(W.smartSpool(s,{type:'PLA',color:'#F98C36'}).spoolId,null);
+});
+test('smart product recognition matches exact normalized name or linked model, respects batch count and rejects unclear matches',()=>{
+ const s=fixture();s.products[0].name='Çift Taraflı İsimlik';s.products[0].qty=2;s.products[0].fils=[];
+ assert.equal(W.smartProduct(s,{title:'Cift_Tarafli_Isimlik_x3.3mf'}).qty,3);
+ assert.equal(W.smartProduct(s,{title:'Çift Taraflı İsimlik'}).qty,2);
+ s.modelFiles=[{name:'custom_name.3mf',productId:'p'}];assert.equal(W.smartProduct(s,{title:'custom_name'}).productId,'p');
+ assert.equal(W.smartProduct(s,{title:'Çift Taraflı İsimlik parça taban'}).productId,null);
+ s.products.push({...s.products[0],id:'duplicate'});assert.equal(W.smartProduct(s,{title:'Çift Taraflı İsimlik'}).productId,null);
+});
+test('smart matching automatically records future exact prints once, while past and ambiguous jobs stay pending',()=>{
+ const s=fixture(),p=s.set.printers[0];s.products[0].name='Figür';s.products[0].qty=2;s.products[0].fils=[];s.fil[0].color='Kırmızı';s.fil[0].opened=true;
+ const h={id:'smart-1',title:'Figur_x3',status:2,startTime:start,endTime:finish,weight:60,materials:[{amsId:0,slotId:0,type:'PLA',color:'#F72323',grams:60}]};
+ assert.equal(W.cloudAutomatic(s,p,[h],D,'2026-12-21T11:00:00Z').length,1);assert.equal(s.production.length,0);
+ assert.deepEqual(W.cloudAutomatic(s,p,[h],D,'2026-12-21T09:00:00Z'),[]);assert.equal(s.products[0].stock,5);assert.equal(s.fil[0].left,940);assert.equal(s.production[0].bambuQtySource,'Görev adındaki adet');
+ W.cloudAutomatic(s,p,[h],D,'2026-12-21T09:00:00Z');assert.equal(s.production.length,1);
+});
 test('Bambu success requires observed matching running task and deducts planned material once',()=>{
  const s=armed();assert.deepEqual(s.productionJobs[0].bambuAutomation.materials,[{spoolId:'f',grams:80}]);
  assert.equal(W.processReport(s,'printer',report('FINISH',finish),'session',D),null);assert.equal(s.products[0].stock,2);

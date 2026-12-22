@@ -213,5 +213,7 @@ body .sheet .product-photo-picker{display:flex;align-items:center;gap:12px;width
 #workshop-cloud-body{display:grid;gap:12px}
 #workshop-cloud-body p{margin:0}
 #workshop-cloud-body label{display:grid;gap:5px}
+.bambu-learn-option{display:flex!important;align-items:flex-start;gap:9px;margin:10px 0}
+.bambu-learn-option input{width:18px!important;height:18px;flex:0 0 18px;accent-color:var(--acc)}
 @media(max-width:600px){.bambu-panel{padding:12px}.bambu-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.bambu-ams-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.bambu-tabs button,.bambu-map button,.bambu-panel .row button{min-height:44px}.bambu-run{padding:10px;gap:8px}.bambu-progress strong{font-size:15px}.bambu-map{flex-wrap:wrap}.bambu-map>span,.bambu-map>div{flex:1 1 92px}}
 

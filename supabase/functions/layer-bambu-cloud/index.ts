@@ -65,12 +65,13 @@ async function poll(row:any){
   report.history=previous.history||[];
   report.historyAt=previous.historyAt||null;
   report.historyError=previous.historyError||null;
+  report.autoStartedAt=previous.autoStartedAt||new Date().toISOString();
   report.detailStatus=previous.detailStatus||null;
   report.detailReason=previous.detailReason||null;
   report.detailAttemptAt=previous.detailAttemptAt||null;
   report.detailMode=previous.detailMode||null;
   if(previous.detailAt&&now-Date.parse(previous.detailAt)<720000&&previous.taskId===report.taskId){
-   for(const key of ["detailAt","ams","activeTray","errors","errorCode","remainingMinutes","nozzle","bed","chamber","layer","totalLayers","speed","speedLevel","fan","auxFan","chamberFan","stage","nozzleTarget","bedTarget","wifi"])if(previous[key]!=null)report[key]=previous[key];
+   for(const key of ["detailAt","detailTaskId","ams","activeTray","errors","errorCode","remainingMinutes","nozzle","bed","chamber","layer","totalLayers","speed","speedLevel","fan","auxFan","chamberFan","stage","nozzleTarget","bedTarget","wifi"])if(previous[key]!=null)report[key]=previous[key];
    if(report.percent==null)report.percent=previous.percent??null;
   }
   const detailDue=previous.detailMode!=="snapshot"||now-(Date.parse(previous.detailAttemptAt)||0)>((previous.detailStatus==="received")?300000:1800000);
@@ -79,6 +80,12 @@ async function poll(row:any){
    report.detailStatus=detail.state;report.detailReason=detail.reason;report.detailAttemptAt=new Date().toISOString();report.detailMode="snapshot";
    if(detail.snapshot)W.cloudDetails(report,detail.snapshot,report.detailAttemptAt);
   }
+  report.autoSpools=(report.ams||[]).flatMap((unit:any)=>(unit.trays||[]).map((tray:any)=>({amsId:unit.id,slotId:tray.id,color:tray.color,type:tray.type,brand:tray.brand,...W.smartSpool(next,tray)})));
+  report.brandObservations=Array.isArray(previous.brandObservations)?previous.brandObservations.slice(0,5):[];
+  if(report.taskId&&report.detailTaskId===report.taskId&&["RUNNING","PAUSE"].includes(report.state)&&report.detailAt){
+   const observations=report.autoSpools.filter((x:any)=>x.brand&&x.color).map((x:any)=>({brand:x.brand,color:x.color,type:x.type}));
+   if(observations.length)report.brandObservations=[{taskId:report.taskId,at:report.detailAt,materials:observations},...report.brandObservations.filter((x:any)=>x.taskId!==report.taskId)].slice(0,5);
+  }
   let tasks=null;
   const historyDue=!previous.historyAt||previous.taskId!==report.taskId||previous.state!==report.state||now-Date.parse(previous.historyAt)>900000;
   if(historyDue){
@@ -86,10 +93,19 @@ async function poll(row:any){
    catch(e){if(e instanceof UpstreamError&&e.limited)throw e;report.historyError=e instanceof UpstreamError?e.message:"Baskı geçmişi okunamadı.";report.historyAt=new Date().toISOString();}
   }
   if(!report.task&&report.taskId)report.task=report.history.find((t:any)=>t.id===report.taskId)?.title||"";
+  for(const task of report.history){
+   const observation=report.brandObservations.find((x:any)=>x.taskId===task.id&&Date.parse(x.at)>=Date.parse(task.startTime)&&Date.parse(x.at)<=Date.parse(task.endTime));
+   if(!observation)continue;
+   for(const material of task.materials||[]){
+    if(material.brand)continue;
+    const brands=[...new Set(observation.materials.filter((x:any)=>x.color===material.color&&W.materialKey(x.type)===W.materialKey(material.type)).map((x:any)=>x.brand))];
+    if(brands.length===1)material.brand=brands[0];
+   }
+  }
   W.applyCloudTasks(next,row.printerId,row.serial,report,tasks,D);
-  report.review=W.cloudAutomatic(next,printer,report.history,D);
+  report.review=W.cloudAutomatic(next,printer,report.history,D,report.autoStartedAt);
   const changes=S.diff(base,next);
-  if(changes.length)await rpc("layer_bambu_commit_v2",{p_user:row.userId,p_generation:row.generation,p_id:crypto.randomUUID(),p_changes:changes,p_config:{rules:printer.bambuRules??null,spools:printer.bambuSpoolMap??null,mappedAt:printer.bambuSpoolMappedAt??null}});
+  if(changes.length)await rpc("layer_bambu_commit_v2",{p_user:row.userId,p_generation:row.generation,p_id:crypto.randomUUID(),p_changes:changes,p_config:{rules:printer.bambuRules??null,spools:printer.bambuSpoolMap??null,mappedAt:printer.bambuSpoolMappedAt??null,...(changes.some((c:any)=>c.kind==="production"&&c.action==="create")?{inventory:W.cloudInventoryIdentity(base)}:{})}});
   await result("connected","",device.online===false?5:3);
  }catch(e){const err=e instanceof UpstreamError?e:null;const reason=err?.message||(e instanceof DOMException&&e.name==="TimeoutError"?"Bambu sunucusundan yanıt alınamadı; istek zaman aşımı.":"Bulut kontrolü veya Layer kaydı tamamlanamadı; sonraki kontrolde yeniden denenecek.");await result(err?.limited?"limited":err?.status===401?"needs_login":"error",reason,err?.limited?30:5);}
 }
