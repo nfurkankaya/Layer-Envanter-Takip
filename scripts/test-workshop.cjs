@@ -47,6 +47,36 @@ test('cloud history completes a matching armed task once and ignores unrelated t
  assert.equal(record.source,'Bambu Cloud');assert.equal(s.products[0].stock,6);assert.equal(s.fil[0].left,920);
  assert.equal(W.applyCloudTasks(s,'printer','serial123',r,[t],D),null);assert.equal(s.production.length,1);
 });
+test('automatic cloud printing requires confirmed mappings and records sliced gram weights once',()=>{
+ const s=fixture(),p=s.set.printers[0];
+ p.bambuRules=[{title:'Figür.3mf',productId:'p',qty:4,createdAt:start}];
+ p.bambuSpoolMap={'0:1':'f'};p.bambuSpoolMappedAt={'0:1':start};
+ const task={id:'123',deviceId:'serial123',title:'Figür.3mf',status:2,startTime:start,endTime:finish,weight:65,amsDetailMapping:[{amsId:0,slotId:1,weight:65,filamentType:'PLA'}]};
+ const [h]=W.cloudTaskHistory([task],'serial123');
+ assert.deepEqual(W.cloudAutomatic(s,p,[h],D),[]);assert.equal(s.products[0].stock,6);assert.equal(s.fil[0].left,935);assert.equal(s.production[0].materialSource,'Bambu dilimleme gramajı');
+ W.cloudAutomatic(s,p,[h],D);assert.equal(s.production.length,1);assert.equal(s.fil[0].left,935);
+ const later={...h,id:'124',startTime:'2026-12-21T11:00:00Z'};p.bambuSpoolMappedAt['0:1']='2026-12-21T11:30:00Z';
+ assert.match(W.cloudAutomatic(s,p,[later],D)[0].reason,/başlamadan önce/);assert.equal(s.production.length,1);
+ const failed={...h,id:'125',status:3};assert.match(W.cloudAutomatic(s,p,[failed],D)[0].reason,/başarısız/);assert.equal(s.fil[0].left,935);
+});
+test('missing telemetry never invents AMS data or temperatures and errors are sanitized',()=>{
+ const r=W.cloudDetails({taskId:'1'},{subtask_id:'1',mc_percent:35,nozzle_temper:205,ams:{ams:[{id:'0',humidity:'2',tray:[{id:'1',tray_color:'AB1234FF',tray_type:'PLA',remain:-1,tag_uid:'private'}]}]},hms:[{attr:1,code:2}]},finish);
+ assert.equal(r.percent,35);assert.equal(r.nozzle,205);assert.equal(r.bed,undefined);assert.equal(r.ams[0].trays[0].color,'#AB1234');assert.equal(r.ams[0].trays[0].remaining,null);assert.equal(r.ams[0].trays[0].tag_uid,undefined);assert.deepEqual(r.errors,[{attr:1,code:2}]);
+});
+test('a multi-color task sharing one reported slot requires distinct color mappings',()=>{
+ const s=fixture(),p=s.set.printers[0];s.fil.push({...s.fil[0],id:'f2',color:'Sarı'});
+ const task={startTime:start,weight:10,materials:[{amsId:0,slotId:0,type:'PLA',color:'#F98C36',grams:6},{amsId:0,slotId:0,type:'PLA',color:'#FFF144',grams:4}]};
+ p.bambuSpoolMap={'0:0':'f'};p.bambuSpoolMappedAt={'0:0':start};assert.throws(()=>W.cloudMaterials(s,p,task),/farklı renkleri/);
+ for(const [i,m] of task.materials.entries()){const key=W.cloudMaterialKey(m);p.bambuSpoolMap[key]=i?'f2':'f';p.bambuSpoolMappedAt[key]=start;}
+ assert.deepEqual(W.cloudMaterials(s,p,task),[{spoolId:'f',grams:6},{spoolId:'f2',grams:4}]);
+ p.bambuSpoolMap[W.cloudMaterialKey(task.materials[1])]='f';assert.throws(()=>W.cloudMaterials(s,p,task),/aynı makaraya/);
+});
+test('reviewed cloud print can be imported by explicit confirmation data and cannot be imported twice',()=>{
+ const s=fixture(),p=s.set.printers[0],task={id:'review123',title:'Figür',status:2,startTime:start,endTime:finish};
+ W.cloudReviewTask(s,p,task,'p',3,[{spoolId:'f',grams:70}],D);
+ assert.equal(s.products[0].stock,5);assert.equal(s.fil[0].left,930);assert.equal(s.production[0].bambuCloudTaskId,'review123');
+ assert.throws(()=>W.cloudReviewTask(s,p,task,'p',3,[{spoolId:'f',grams:70}],D),/daha önce/);assert.equal(s.fil[0].left,930);
+});
 test('Bambu success requires observed matching running task and deducts planned material once',()=>{
  const s=armed();assert.deepEqual(s.productionJobs[0].bambuAutomation.materials,[{spoolId:'f',grams:80}]);
  assert.equal(W.processReport(s,'printer',report('FINISH',finish),'session',D),null);assert.equal(s.products[0].stock,2);

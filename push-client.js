@@ -31,10 +31,18 @@
  window.LayerPush={supported,enabled,enable,disable};
  let refreshed=false;
  window.addEventListener('layer:render',()=>{if(!refreshed&&document.body.classList.contains('cloud-ready')&&supported()&&enabled()&&navigator.onLine&&Notification.permission==='granted'){refreshed=true;enable().catch(()=>{})}});
- if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',event=>{
-  if(event.data?.type!=='LAYER_PUSH_OPEN'||!['prod','fil','orders'].includes(event.data.page))return;
+ function openNotificationPage(page){
+  if(!['prod','fil','orders','prn'].includes(page))return;
   if(!window.layerCanApplyUpdate?.()){toast('Açık işlemini tamamladıktan sonra bildirimleri kontrol et.');return}
-  const button=document.querySelector('[data-a="tab"][data-v="'+(event.data.page==='fil'?'prod':event.data.page)+'"]');button?.click();
-  if(event.data.page==='fil')document.querySelector('[data-module-target="fil"]')?.click();
+  const button=document.querySelector('[data-a="tab"][data-v="'+(page==='fil'?'prod':page==='prn'?'productionJobs':page)+'"]');button?.click();
+  if(page==='fil')document.querySelector('[data-module-target="fil"]')?.click();
+  if(page==='prn')document.querySelector('[data-module-target="prn"]')?.click();
+ }
+ if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',event=>{if(event.data?.type==='LAYER_PUSH_OPEN')openNotificationPage(event.data.page)});
+ window.addEventListener('layer:render',()=>{
+  if(!document.body.classList.contains('cloud-ready'))return;
+  const url=new URL(location.href),page=url.searchParams.get('open');if(!page)return;
+  url.searchParams.delete('open');history.replaceState(history.state,'',url.toString());requestAnimationFrame(()=>openNotificationPage(page));
  });
 })();
+

@@ -1,11 +1,12 @@
 import {createClient} from "npm:@supabase/supabase-js@2.120.1";
+import mqtt from "npm:mqtt@5.15.0";
 import "../../../sync-model.js";
 import "../../../erp-domain.js";
 import "../../../workshop-model.js";
 const W=(globalThis as any).LayerWorkshop, S=(globalThis as any).LayerSync, D=(globalThis as any).LayerERPDomain;
 const db=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false}});
 const origins=new Set(["https://nfurkankaya.github.io","https://localhost","http://localhost","capacitor://localhost"]);
-class UpstreamError extends Error {constructor(public status:number, public limited:boolean){super(limited?"Bambu bulut erişimi geçici olarak kısıtlandı.":status===401?"Bambu hesabını yeniden bağla.":"Bambu bulut isteği tamamlanamadı.");}}
+class UpstreamError extends Error {constructor(public status:number, public limited:boolean){super(limited?"Bambu bulut erişimi geçici olarak kısıtlandı (HTTP "+status+").":status===401?"Bambu oturumu reddedildi (HTTP 401); hesabını yeniden bağla.":status===403?"Bambu bu bilgiye erişimi reddetti (HTTP 403).":"Bambu bulut isteği tamamlanamadı (HTTP "+status+").");}}
 async function upstream(path:string, token="", body?:unknown){
  const r=await fetch("https://api.bambulab.com"+path,{method:body===undefined?"GET":"POST",redirect:"error",signal:AbortSignal.timeout(12000),headers:{"Content-Type":"application/json","Accept":"application/json","User-Agent":"LayerStudioManagement/1.0","X-BBL-Client-Name":"layerstudio-management","X-BBL-Client-Type":"homeautomation","X-BBL-Client-Version":"1.0.0",...(token?{Authorization:"Bearer "+token}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
  if(!r.ok)throw new UpstreamError(r.status,r.status===429||r.status===403&&!(r.headers.get("content-type")||"").includes("json"));
@@ -19,6 +20,29 @@ async function upstream(path:string, token="", body?:unknown){
 }
 async function rpc(name:string,args:any){const {data,error}=await db.rpc(name,args);if(error)throw Error("Layer bulut işlemi tamamlanamadı.");return data;}
 const account=(user:string,action:string,data:any={})=>rpc("layer_bambu_account",{p_user:user,p_action:action,p_data:data});
+async function detailSnapshot(row:any){
+ try{
+  const preference=await upstream("/v1/design-user-service/my/preference",row.token);
+  const uid=String(preference?.uid??preference?.data?.uid??"");
+  if(!/^\d{1,24}$/.test(uid))return {state:"unavailable",reason:"Bambu bulut kullanıcı kimliğini paylaşmadı."};
+  return await new Promise<any>(resolve=>{
+   let snapshot:any=null,finished=false,connected=false,subscribed=false;
+   const client=mqtt.connect("mqtts://us.mqtt.bambulab.com:8883",{username:"u_"+uid,password:row.token,clientId:"LayerStudio-"+crypto.randomUUID(),clean:true,reconnectPeriod:0,connectTimeout:7000,keepalive:15,rejectUnauthorized:true,protocolVersion:4});
+   const finish=(state:string,reason:string)=>{if(finished)return;finished=true;clearTimeout(timer);client.end(true);resolve({state,reason,snapshot});};
+   const timer=setTimeout(()=>finish(snapshot?"received":"unavailable",snapshot?"":subscribed?"Bambu durum kanalına abone olundu; bu kontrolde ayrıntı mesajı gelmedi.":connected?"Bambu durum kanalına abonelik doğrulanamadı.":"Bambu MQTT bağlantısı zaman aşımına uğradı."),10000);
+   const topic="device/"+row.serial+"/report";
+   client.on("connect",()=>{connected=true;client.subscribe(topic,{qos:0},(error,granted)=>{
+    if(error||!granted?.length||granted[0].qos===128){finish("unavailable","Bambu ayrıntı kanalına aboneliği reddetti.");return;}
+    subscribed=true;
+    // Read-only status snapshot. No print, configuration or movement controls.
+    client.publish("device/"+row.serial+"/request",JSON.stringify({pushing:{sequence_id:"1",command:"pushall",version:1,push_target:1}}),{qos:0},error=>{if(error)finish("unavailable","Tam durum bilgisi isteği Bambu bulutuna iletilemedi.");});
+   });});
+   client.on("message",(name,buffer)=>{if(name!==topic||buffer.length>262144)return;try{const raw=JSON.parse(buffer.toString());if(raw.print&&typeof raw.print==="object"){snapshot={...(snapshot||{}),...raw.print};}}catch{/* Non-telemetry packets are ignored. */}});
+   client.on("error",()=>finish(snapshot?"received":"unavailable",snapshot?"":"Bambu ayrıntı bağlantısı kurulamadı."));
+   client.on("close",()=>{if(!finished)finish(snapshot?"received":"unavailable",snapshot?"":"Bambu ayrıntı bağlantısı kapandı.");});
+  });
+ }catch(e){return {state:"unavailable",reason:e instanceof UpstreamError?e.message:"Ayrıntı bağlantısı kurulamadı."};}
+}
 async function poll(row:any){
  const result=(status:string,error:string,interval:number)=>rpc("layer_bambu_result",{p_user:row.userId,p_generation:row.generation,p_status:status,p_error:error,p_interval:interval});
  try{
@@ -34,16 +58,40 @@ async function poll(row:any){
   const report=W.cloudReport(device,print,new Date().toISOString());
   const base=S.normalize((await rpc("layer_bambu_workspace",{p_user:row.userId,p_generation:row.generation})).payload);
   const next=S.clone(base);
-  let tasks=null;
-  if(W.active(next).some((j:any)=>j.printerId===row.printerId&&j.bambuAutomation?.enabled)){
-   try{const history=await upstream("/v1/user-service/my/tasks?deviceId="+encodeURIComponent(row.serial)+"&limit=5",row.token);tasks=history.hits||history.tasks||null;}
-   catch(e){if(!(e instanceof UpstreamError)||e.limited||![403,404].includes(e.status))throw e;}
+  const printer=next.set.printers.find((p:any)=>p.id===row.printerId&&!p.removedAt);
+  if(!printer)throw Error("Layer yazıcısı bulunamadı.");
+  const previous=printer.bambuCloudTelemetry||{};
+  const now=Date.now();
+  report.history=previous.history||[];
+  report.historyAt=previous.historyAt||null;
+  report.historyError=previous.historyError||null;
+  report.detailStatus=previous.detailStatus||null;
+  report.detailReason=previous.detailReason||null;
+  report.detailAttemptAt=previous.detailAttemptAt||null;
+  report.detailMode=previous.detailMode||null;
+  if(previous.detailAt&&now-Date.parse(previous.detailAt)<720000&&previous.taskId===report.taskId){
+   for(const key of ["detailAt","ams","activeTray","errors","errorCode","remainingMinutes","nozzle","bed","chamber","layer","totalLayers","speed","speedLevel","fan","auxFan","chamberFan","stage","nozzleTarget","bedTarget","wifi"])if(previous[key]!=null)report[key]=previous[key];
+   if(report.percent==null)report.percent=previous.percent??null;
   }
+  const detailDue=previous.detailMode!=="snapshot"||now-(Date.parse(previous.detailAttemptAt)||0)>((previous.detailStatus==="received")?300000:1800000);
+  if(device.online===true&&detailDue){
+   const detail=await detailSnapshot(row);
+   report.detailStatus=detail.state;report.detailReason=detail.reason;report.detailAttemptAt=new Date().toISOString();report.detailMode="snapshot";
+   if(detail.snapshot)W.cloudDetails(report,detail.snapshot,report.detailAttemptAt);
+  }
+  let tasks=null;
+  const historyDue=!previous.historyAt||previous.taskId!==report.taskId||previous.state!==report.state||now-Date.parse(previous.historyAt)>900000;
+  if(historyDue){
+   try{const history=await upstream("/v1/user-service/my/tasks?deviceId="+encodeURIComponent(row.serial)+"&limit=10",row.token);tasks=history.hits||history.tasks||null;if(!Array.isArray(tasks))throw Error("Baskı geçmişi okunamadı.");report.history=W.cloudTaskHistory(tasks,row.serial);report.historyAt=new Date().toISOString();report.historyError=null;}
+   catch(e){if(e instanceof UpstreamError&&e.limited)throw e;report.historyError=e instanceof UpstreamError?e.message:"Baskı geçmişi okunamadı.";report.historyAt=new Date().toISOString();}
+  }
+  if(!report.task&&report.taskId)report.task=report.history.find((t:any)=>t.id===report.taskId)?.title||"";
   W.applyCloudTasks(next,row.printerId,row.serial,report,tasks,D);
+  report.review=W.cloudAutomatic(next,printer,report.history,D);
   const changes=S.diff(base,next);
-  if(changes.length)await rpc("layer_bambu_commit",{p_user:row.userId,p_generation:row.generation,p_id:crypto.randomUUID(),p_changes:changes});
+  if(changes.length)await rpc("layer_bambu_commit_v2",{p_user:row.userId,p_generation:row.generation,p_id:crypto.randomUUID(),p_changes:changes,p_config:{rules:printer.bambuRules??null,spools:printer.bambuSpoolMap??null,mappedAt:printer.bambuSpoolMappedAt??null}});
   await result("connected","",device.online===false?5:3);
- }catch(e){const err=e instanceof UpstreamError?e:null;await result(err?.limited?"limited":err?.status===401?"needs_login":"error",err?.message||"Bulut kontrolü tamamlanamadı.",err?.limited?30:5);}
+ }catch(e){const err=e instanceof UpstreamError?e:null;const reason=err?.message||(e instanceof DOMException&&e.name==="TimeoutError"?"Bambu sunucusundan yanıt alınamadı; istek zaman aşımı.":"Bulut kontrolü veya Layer kaydı tamamlanamadı; sonraki kontrolde yeniden denenecek.");await result(err?.limited?"limited":err?.status===401?"needs_login":"error",reason,err?.limited?30:5);}
 }
 Deno.serve(async(req)=>{
  const origin=req.headers.get("origin")||"";

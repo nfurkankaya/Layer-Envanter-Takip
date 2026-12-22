@@ -92,6 +92,78 @@
   const raw=details?.progress,progress=raw!==null&&raw!==undefined&&raw!==''&&Number.isFinite(Number(raw))&&Number(raw)>=0&&Number(raw)<=100?Number(raw):null;
   return {source:'cloud',online,state,task:String(details?.task_name??'').slice(0,240),taskId:bindId||printId,percent:progress,remainingMinutes:null,nozzle:null,bed:null,reportedAt:now};
  }
+ const observedNumber=(value,min,max)=>value!==null&&value!==undefined&&value!==''&&Number.isFinite(Number(value))&&Number(value)>=min&&Number(value)<=max?Number(value):null;
+ const colorHex=value=>/^[0-9a-f]{6}([0-9a-f]{2})?$/i.test(String(value||'').replace(/^#/,''))?'#'+String(value).replace(/^#/,'').slice(0,6).toUpperCase():null;
+ function cloudTaskHistory(raw,serial){
+  return (Array.isArray(raw)?raw:[]).filter(t=>String(t.deviceId)===String(serial)&&/^[A-Za-z0-9_-]{1,100}$/.test(String(t.id??''))&&String(t.id)!=='0').slice(0,15).map(t=>({id:String(t.id),title:String(t.title||'').slice(0,240),status:observedNumber(t.status,0,20),startTime:String(t.startTime||''),endTime:String(t.endTime||''),weight:observedNumber(t.weight,0,100000),estimatedSeconds:observedNumber(t.costTime,0,10000000),failedType:observedNumber(t.failedType,0,100000000),skipped: Array.isArray(t.skipObjects)?t.skipObjects.length:observedNumber(t.skipObjects,0,100000),repetitions:observedNumber(t.repetitions,0,100000),materials:(Array.isArray(t.amsDetailMapping)?t.amsDetailMapping:[]).slice(0,16).map(m=>({amsId:observedNumber(m.amsId,0,255),slotId:observedNumber(m.slotId,0,255),color:colorHex(m.targetColor||m.sourceColor),type:String(m.targetFilamentType||m.filamentType||'').slice(0,40),grams:observedNumber(m.weight,0,100000)}))}));
+ }
+ const cloudMaterialKey=m=>m.amsId+':'+m.slotId+(m.color?':'+String(m.type||'').toUpperCase()+':'+m.color:'');
+ function cloudDetails(report,raw,at){
+  if(!raw||typeof raw!=='object')return report;
+  const fields={percent:['mc_percent',0,100],remainingMinutes:['mc_remaining_time',0,100000],nozzle:['nozzle_temper',0,400],nozzleTarget:['nozzle_target_temper',0,400],bed:['bed_temper',0,200],bedTarget:['bed_target_temper',0,200],chamber:['chamber_temper',0,200],layer:['layer_num',0,100000],totalLayers:['total_layer_num',0,100000],speed:['spd_mag',0,1000],speedLevel:['spd_lvl',0,10],fan:['cooling_fan_speed',0,100],auxFan:['big_fan1_speed',0,100],chamberFan:['big_fan2_speed',0,100],stage:['stg_cur',0,10000],errorCode:['print_error',0,4294967295]};
+  const live={};for(const [key,[source,min,max]] of Object.entries(fields)){const v=observedNumber(raw[source],min,max);if(v!==null)live[key]=v;}
+  const ams=Array.isArray(raw.ams?.ams)?raw.ams.ams.slice(0,8).map(unit=>({id:observedNumber(unit.id,0,255),temperature:observedNumber(unit.temp,0,100),humidity:observedNumber(unit.humidity,0,100),humidityPercent:observedNumber(unit.humidity_raw,0,100),trays:(Array.isArray(unit.tray)?unit.tray:[]).slice(0,8).map(t=>({id:observedNumber(t.id,0,255),color:colorHex(t.tray_color),type:String(t.tray_type||'').slice(0,40),brand:String(t.tray_sub_brands||'').slice(0,70),remaining:observedNumber(t.remain,0,100),nozzleMin:observedNumber(t.nozzle_temp_min,0,400),nozzleMax:observedNumber(t.nozzle_temp_max,0,400)}))})):null;
+  const errors=Array.isArray(raw.hms)?raw.hms.slice(0,12).map(h=>({attr:observedNumber(h.attr,0,4294967295),code:observedNumber(h.code,0,4294967295)})):null;
+  const taskId=String(raw.subtask_id??raw.task_id??'');const same=!taskId||taskId==='0'||!report.taskId||taskId===report.taskId;
+  if(same){Object.assign(report,live);if(raw.subtask_name)report.task=String(raw.subtask_name).slice(0,240);const wifi=String(raw.wifi_signal||'').match(/^(-?\d+)(dBm)?$/i);if(wifi)report.wifi=observedNumber(wifi[1],-150,0);}
+  report.ams=ams;report.activeTray=observedNumber(raw.ams?.tray_now,0,255);report.errors=errors;report.detailAt=at;
+  return report;
+ }
+ function cloudMaterials(state,printer,task){
+  if(!task.materials.length)throw Error('Bambu baskı gramajı alınamadı');
+  const usage=new Map();
+  for(const m of task.materials){
+   if(m.grams===null||m.grams<=0||m.amsId===null||m.slotId===null)throw Error('Baskıdaki makara veya gramaj eksik');
+   const slot=m.amsId+':'+m.slotId,exact=cloudMaterialKey(m),key=printer.bambuSpoolMap?.[exact]?exact:slot,spoolId=printer.bambuSpoolMap?.[key],spool=state.fil.find(f=>f.id===spoolId);
+   if(!spool)throw Error('AMS yuvasını Layer makarasıyla eşleştir');
+   if(!Number.isFinite(Date.parse(printer.bambuSpoolMappedAt?.[key]))||Date.parse(printer.bambuSpoolMappedAt[key])>Date.parse(task.startTime))throw Error('Makara eşleştirmesi baskı başlamadan önce yapılmalı');
+   if(key===slot&&m.color&&task.materials.some(x=>x.amsId===m.amsId&&x.slotId===m.slotId&&x.color&&x.color!==m.color))throw Error('Aynı AMS yuvasındaki farklı renkleri ayrı ayrı eşleştir');
+   if(m.type&&nameKey(spool.material||spool.type)!==nameKey(m.type))throw Error('AMS filament türü, eşleştirilen makaradan farklı');
+   const mappedColor=colorHex(spool.hex||spool.colorHex||spool.color);
+   if(key===slot&&mappedColor&&m.color&&mappedColor!==m.color)throw Error('AMS filament rengi, eşleştirilen makaradan farklı');
+   if(m.color&&key===slot&&!mappedColor)throw Error('Bambu rengi için ayrı makara eşleşmesi gerekli');
+   if(m.color&&task.materials.some(x=>x.color&&x.color!==m.color&&printer.bambuSpoolMap?.[cloudMaterialKey(x)]===spoolId))throw Error('Farklı renkler aynı makaraya bağlanamaz');
+   usage.set(spoolId,round((usage.get(spoolId)||0)+m.grams));
+  }
+  if(task.weight!==null&&Math.abs([...usage.values()].reduce((a,b)=>a+b,0)-task.weight)>Math.max(1,task.weight*.03))throw Error('Bambu toplam gramajı, makaralara dağıtılan gramajla uyuşmuyor');
+  return [...usage].map(([spoolId,grams])=>({spoolId,grams}));
+ }
+ function cloudRuleTask(state,printer,task,domain){
+  if(task.status!==2||state.production.some(p=>p.bambuCloudTaskId===task.id&&p.printerId===printer.id))return null;
+  const rules=(printer.bambuRules||[]).filter(r=>nameKey(r.title)===nameKey(task.title)&&Date.parse(task.startTime)>=Date.parse(r.createdAt));
+  if(rules.length!==1)return null;
+  const rule=rules[0],product=state.products.find(p=>p.id===rule.productId&&!p.archivedAt);
+  if(!product||!Number.isInteger(rule.qty)||rule.qty<1)throw Error('Baskı kuralındaki ürün veya adet geçersiz');
+  if(task.skipped>0||task.repetitions>1)throw Error('Atlanan nesne veya tekrarlanan baskı var; gerçek adedi doğrula');
+  return completeCloudRecord(state,printer,task,product,rule.qty,cloudMaterials(state,printer,task),'Bambu dilimleme gramajı',domain);
+ }
+ function completeCloudRecord(state,printer,task,product,qty,materials,materialSource,domain){
+  if(task.status!==2||state.production.some(p=>p.bambuCloudTaskId===task.id&&p.printerId===printer.id))throw Error('Baskı tamamlanmamış veya daha önce kaydedilmiş');
+  const start=Date.parse(task.startTime),end=Date.parse(task.endTime);
+  if(!Number.isFinite(end)||end<=start||end>Date.now()+300000)throw Error('Baskı bitiş zamanı doğrulanamadı');
+  const id='bambu-cloud-'+printer.id+'-'+task.id,job={id:'job-'+id,printerId:printer.id,productId:product.id,name:product.name,qty,status:'Planlandı'};
+  const record=domain.completeProduction(state,job,{qty,failedQty:0,hours:round((end-start)/3600000),failedCost:0,materials},id,new Date(end).toISOString(),p=>estimatedCost(state,p));
+  state.productionJobs.push(job);record.source='Bambu Cloud';record.materialSource=materialSource;record.durationSource='Bulut baskı kaydı';record.bambuCloudTaskId=task.id;record.bambuTask=task.title;
+  const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Istanbul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(end));record.date=day;
+  return record;
+ }
+ function cloudReviewTask(state,printer,task,productId,qty,materials,domain){
+  const product=state.products.find(p=>p.id===productId&&!p.archivedAt);
+  if(!product||!Number.isInteger(qty)||qty<1)throw Error('Ürün ve geçerli adet gerekli');
+  if(!Array.isArray(materials)||!materials.length||materials.some(m=>!m.spoolId||!Number.isFinite(m.grams)||m.grams<=0))throw Error('Kullanılan makaraları ve gramajları doğrula');
+  return completeCloudRecord(state,printer,task,product,qty,materials,'Elle onaylanan bulut gramajı',domain);
+ }
+ function cloudAutomatic(state,printer,history,domain){
+  const blocked=[];
+  for(const task of history.slice().reverse()){
+   if(state.production.some(p=>p.bambuCloudTaskId===task.id&&p.printerId===printer.id))continue;
+   if(active(state).some(j=>j.printerId===printer.id&&j.bambuAutomation?.enabled&&nameKey(j.bambuAutomation.task)===nameKey(task.title)))continue;
+   if(task.status===3){blocked.push({id:task.id,reason:'Baskı başarısız veya iptal edildi; gerçek fireyi kontrol et.'});continue;}
+   if(task.status!==2)continue;
+   try{if(!cloudRuleTask(state,printer,task,domain))blocked.push({id:task.id,reason:'Ürün ve adet kuralı gerekli.'});}catch(error){blocked.push({id:task.id,reason:String(error.message||error).slice(0,200)});}
+  }
+  return blocked;
+ }
  function applyCloudTasks(state,printerId,serial,report,tasks,domain){
   const printer=state.set?.printers?.find(p=>p.id===printerId&&!p.removedAt);if(!printer)throw Error('Yazıcı bulunamadı');
   printer.bambuCloudTelemetry=report;
@@ -162,7 +234,7 @@
  function stockCode(kind,id){if(!['products','fil'].includes(kind)||!id)throw Error('Stok kodu geçersiz');return 'LAYER:'+kind+':'+encodeURIComponent(id)}
  function parseCode(value){const m=String(value||'').trim().match(/^LAYER:(products|fil):(.+)$/);if(!m)throw Error('Layer stok kodu okunamadı');return {kind:m[1],id:decodeURIComponent(m[2])}}
  function adjustStock(state,kind,id,delta){const item=state[kind]?.find(x=>x.id===id),field=kind==='products'?'stock':'left',change=Number(delta);if(!item||!['products','fil'].includes(kind)||!Number.isFinite(change)||!change||kind==='products'&&!Number.isInteger(change))throw Error('Stok miktarı geçersiz');const next=round(num(item[field])+change);if(next<0||kind==='fil'&&num(item.weight)>0&&next>num(item.weight))throw Error('Stok sınırı aşılıyor');item[field]=next;if(kind==='fil'&&change<0)item.opened=true;return next}
- const api={active,plannedMaterials,arm,normalizeReport,productParts,estimatedCost,processReport,cloudDevices,cloudReport,applyCloudTasks,forecast,plannedHours,schedule,printerAvailability,profitability,salesRanking,stockCode,parseCode,adjustStock};
+ const api={active,plannedMaterials,arm,normalizeReport,productParts,estimatedCost,processReport,cloudDevices,cloudReport,cloudTaskHistory,cloudMaterialKey,cloudDetails,cloudMaterials,cloudRuleTask,cloudReviewTask,cloudAutomatic,applyCloudTasks,forecast,plannedHours,schedule,printerAvailability,profitability,salesRanking,stockCode,parseCode,adjustStock};
  if(typeof module!=='undefined')module.exports=api;else root.LayerWorkshop=api;
 })(typeof window!=='undefined'?window:globalThis);
 
