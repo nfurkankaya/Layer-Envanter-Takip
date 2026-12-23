@@ -1,5 +1,5 @@
-const cacheName='layer-shell-workshop-7';
-const shell=['./','./index.html','./push-client.js?v=2','./workshop-model.js?v=5','./workshop-ui.js?v=6','./workshop-qr.js?v=1','./web-supabase.js?v=1','./management.css?v=12','./management-model.js?v=3','./management-ui.js?v=4','./crm.js?v=3','./erp-domain.js?v=2','./erp-planning.js?v=6','./erp-operations.js?v=3','./studio.css?v=8','./features.js?v=32','./cloud-v2.js?v=9','./sync-model.js?v=3','./sync-storage.js?v=2','./supabase-config.js','./layer.svg','./manifest.webmanifest','./icons/layer-192.png','./icons/layer-512.png'];
+const cacheName='layer-shell-workshop-8';
+const shell=['./','./index.html','./push-client.js?v=2','./workshop-model.js?v=5','./workshop-ui.js?v=6','./workshop-qr.js?v=1','./web-supabase.js?v=1','./management.css?v=12','./management-model.js?v=3','./management-ui.js?v=4','./crm.js?v=3','./erp-domain.js?v=2','./erp-planning.js?v=6','./erp-operations.js?v=3','./studio.css?v=8','./features.js?v=33','./cloud-v2.js?v=9','./sync-model.js?v=3','./sync-storage.js?v=2','./supabase-config.js','./layer.svg','./manifest.webmanifest','./icons/layer-192.png','./icons/layer-512.png'];
 const urls=new Set(shell.map(path=>new URL(path,self.registration.scope).href));
 self.addEventListener('install',event=>event.waitUntil(caches.open(cacheName).then(c=>c.addAll(shell.map(path=>new Request(path,{cache:'reload'}))))));
 self.addEventListener('message',event=>{if(event.data==='ACTIVATE_UPDATE')self.skipWaiting()});
