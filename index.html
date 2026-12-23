@@ -503,6 +503,15 @@ function filamentSwatch(color,customHex){
   const aliases={'black':'#111111','white':'#f5f5f5','red':'#d32f2f','blue':'#1976d2','green':'#388e3c','yellow':'#fbc02d','orange':'#f57c00','brown':'#6d4c41','purple':'#7b1fa2','pink':'#ec6fa7','grey':'#888888','gray':'#888888','silver':'#b0b7bd','gold':'#c9a227','krem':'#f3e9d2','seffaf':'#e8eef0','dogal':'#e8eef0','cok renkli':'linear-gradient(90deg,#d32f2f,#fbc02d,#388e3c,#1976d2)','gokkusagi':'linear-gradient(90deg,#d32f2f,#fbc02d,#388e3c,#1976d2)','haki':'#6b6b2f','zeytin':'#6b6b2f','mint':'#7fd8b6','bakir':'#b87333','bronz':'#a97142','gul kurusu':'#bd7184','antrasit':'#383e42','fildisi':'#fffff0','ivory':'#fffff0','navy':'#1a237e','teal':'#008080','lavender':'#c3a6e0','bej':'#d7c4a3'};
   const palette=Object.assign(Object.create(null),aliases);
   for(const [key,value] of Object.entries(FC))palette[normalize(key)]=value;
+  Object.assign(palette,{
+    'aqua':'#00b8c7','aquamarine':'#7fffd4','emerald':'#009b77','zumrut':'#009b77',
+    'emerald green':'#009b77','zumrut yesili':'#009b77','barbie pembe':'#ed2797',
+    'barbie pink':'#ed2797','elma yesili':'#8db600','apple green':'#8db600',
+    'luminous sari':'#e7ff29','luminous yellow':'#e7ff29','fosforlu sari':'#e7ff29',
+    'ahsap rengi':'#a9744f','wood':'#a9744f','wood color':'#a9744f',
+    'gokkusagi pembe mavi':'linear-gradient(135deg,#ec6fa7,#1976d2)',
+    'gokkusagi yesil mavi':'linear-gradient(135deg,#388e3c,#1976d2)'
+  });
   if(palette[name])return palette[name];
   const keys=Object.keys(palette).sort((a,b)=>b.length-a.length);
   const words=' '+name.replace(/[^a-z0-9]+/g,' ')+' ';
@@ -1029,13 +1038,13 @@ input,select{min-height:42px;border-radius:var(--radius-sm);background:var(--car
 <script src="management-model.js?v=3"></script>
 <script src="management-ui.js?v=4"></script>
 <script src="crm.js?v=3"></script>
-<script src="erp-domain.js?v=2"></script>
+<script src="erp-domain.js?v=3"></script>
 <script src="erp-planning.js?v=6"></script>
 <script src="erp-operations.js?v=3"></script>
-<script src="workshop-model.js?v=5"></script>
+<script src="workshop-model.js?v=6"></script>
 <script src="workshop-qr.js?v=1"></script>
-<script src="workshop-ui.js?v=6"></script>
-<script src="features.js?v=33"></script>
+<script src="workshop-ui.js?v=7"></script>
+<script src="features.js?v=32"></script>
 <script>
 window.layerCanApplyUpdate=function(manual=false){
   if(document.hidden||typeof window.layerHasUnsyncedChanges!=='function'||window.layerHasUnsyncedChanges())return false;

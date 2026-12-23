@@ -66,6 +66,8 @@ async function poll(row:any){
   report.historyAt=previous.historyAt||null;
   report.historyError=previous.historyError||null;
   report.autoStartedAt=previous.autoStartedAt||new Date().toISOString();
+  report.filamentAutoStartedAt=previous.filamentAutoStartedAt||new Date().toISOString();
+  report.filamentConsumption=previous.filamentConsumption||{};
   report.detailStatus=previous.detailStatus||null;
   report.detailReason=previous.detailReason||null;
   report.detailAttemptAt=previous.detailAttemptAt||null;
@@ -104,8 +106,9 @@ async function poll(row:any){
   }
   W.applyCloudTasks(next,row.printerId,row.serial,report,tasks,D);
   report.review=W.cloudAutomatic(next,printer,report.history,D,report.autoStartedAt);
+  report.consumptionReview=W.cloudConsumeOnly(next,printer,report.history,report.filamentAutoStartedAt);
   const changes=S.diff(base,next);
-  if(changes.length)await rpc("layer_bambu_commit_v2",{p_user:row.userId,p_generation:row.generation,p_id:crypto.randomUUID(),p_changes:changes,p_config:{rules:printer.bambuRules??null,spools:printer.bambuSpoolMap??null,mappedAt:printer.bambuSpoolMappedAt??null,...(changes.some((c:any)=>c.kind==="production"&&c.action==="create")?{inventory:W.cloudInventoryIdentity(base)}:{})}});
+  if(changes.length)await rpc("layer_bambu_commit_v2",{p_user:row.userId,p_generation:row.generation,p_id:crypto.randomUUID(),p_changes:changes,p_config:{rules:printer.bambuRules??null,spools:printer.bambuSpoolMap??null,mappedAt:printer.bambuSpoolMappedAt??null,...(changes.some((c:any)=>c.kind==="production"&&c.action==="create"||c.kind==="fil")?{inventory:W.cloudInventoryIdentity(base)}:{})}});
   await result("connected","",device.online===false?5:3);
  }catch(e){const err=e instanceof UpstreamError?e:null;const reason=err?.message||(e instanceof DOMException&&e.name==="TimeoutError"?"Bambu sunucusundan yanıt alınamadı; istek zaman aşımı.":"Bulut kontrolü veya Layer kaydı tamamlanamadı; sonraki kontrolde yeniden denenecek.");await result(err?.limited?"limited":err?.status===401?"needs_login":"error",reason,err?.limited?30:5);}
 }

@@ -100,6 +100,20 @@ test('smart matching automatically records future exact prints once, while past 
  assert.deepEqual(W.cloudAutomatic(s,p,[h],D,'2026-12-21T09:00:00Z'),[]);assert.equal(s.products[0].stock,5);assert.equal(s.fil[0].left,940);assert.equal(s.production[0].bambuQtySource,'Görev adındaki adet');
  W.cloudAutomatic(s,p,[h],D,'2026-12-21T09:00:00Z');assert.equal(s.production.length,1);
 });
+test('unrecognized successful cloud print consumes mapped filament once before product review',()=>{
+ const s=fixture(),p=s.set.printers[0];s.fil[0].color='Kırmızı';p.bambuCloudTelemetry={};
+ const h={id:'usage-1',title:'Bilinmeyen baskı',status:2,startTime:start,endTime:finish,weight:50,materials:[{amsId:0,slotId:0,type:'PLA',color:'#F72323',grams:50}]};
+ assert.deepEqual(W.cloudConsumeOnly(s,p,[h],'2026-12-21T09:00:00Z'),[]);assert.equal(s.fil[0].left,950);assert.equal(s.products[0].stock,2);assert.equal(s.production.length,0);
+ W.cloudConsumeOnly(s,p,[h],'2026-12-21T09:00:00Z');assert.equal(s.fil[0].left,950);
+ assert.throws(()=>W.cloudReviewTask(s,p,h,'p',2,[{spoolId:'f',grams:51}],D),/önceden düşüldü/);
+ W.cloudReviewTask(s,p,h,'p',2,[{spoolId:'f',grams:50}],D);assert.equal(s.fil[0].left,950);assert.equal(s.products[0].stock,4);assert.equal(s.production[0].materialGrams,50);
+});
+test('filament-only polling refuses historical, failed or ambiguous consumption',()=>{
+ const s=fixture(),p=s.set.printers[0];p.bambuCloudTelemetry={};s.fil[0].color='Kırmızı';
+ const h={id:'usage-2',title:'Bilinmeyen',status:2,startTime:start,endTime:finish,weight:50,materials:[{amsId:0,slotId:0,type:'PLA',color:'#F72323',grams:50}]};
+ W.cloudConsumeOnly(s,p,[h,{...h,id:'failed',status:3}],'2026-12-21T11:00:00Z');assert.equal(s.fil[0].left,1000);
+ s.fil.push({...s.fil[0],id:'duplicate'});assert.equal(W.cloudConsumeOnly(s,p,[h],'2026-12-21T09:00:00Z').length,1);assert.equal(s.fil[0].left,1000);
+});
 test('Bambu success requires observed matching running task and deducts planned material once',()=>{
  const s=armed();assert.deepEqual(s.productionJobs[0].bambuAutomation.materials,[{spoolId:'f',grams:80}]);
  assert.equal(W.processReport(s,'printer',report('FINISH',finish),'session',D),null);assert.equal(s.products[0].stock,2);

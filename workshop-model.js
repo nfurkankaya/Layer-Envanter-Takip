@@ -175,6 +175,8 @@
   return report;
  }
  function cloudMaterials(state,printer,task,product){
+  const consumed=printer.bambuCloudTelemetry?.filamentConsumption?.[task.id];
+  if(consumed?.materials?.length)return consumed.materials.map(m=>({...m}));
   if(!task.materials.length)throw Error('Bambu baskı gramajı alınamadı');
   const usage=new Map(),colors=new Map();
   for(const m of task.materials){
@@ -209,7 +211,13 @@
   const start=Date.parse(task.startTime),end=Date.parse(task.endTime);
   if(!Number.isFinite(end)||end<=start||end>Date.now()+300000)throw Error('Baskı bitiş zamanı doğrulanamadı');
   const id='bambu-cloud-'+printer.id+'-'+task.id,job=plannedJob||{id:'job-'+id,printerId:printer.id,productId:product.id,name:product.name,qty,status:'Planlandı'};
-  const record=domain.completeProduction(state,job,{qty,failedQty:0,hours:round((end-start)/3600000),failedCost:0,materials},id,new Date(end).toISOString(),p=>estimatedCost(state,p));
+  const consumed=printer.bambuCloudTelemetry?.filamentConsumption?.[task.id];
+  if(consumed?.materials?.length){
+   const sum=lines=>JSON.stringify([...lines.reduce((map,m)=>map.set(m.spoolId,round((map.get(m.spoolId)||0)+m.grams)),new Map())].sort(([a],[b])=>a.localeCompare(b)));
+   if(sum(consumed.materials)!==sum(materials))throw Error('Bu baskının filament stoğu önceden düşüldü; kaydedilmiş makaraları ve gramajı kullan.');
+   materials=consumed.materials;materialSource='Önceden stoktan düşülen Bambu gramajı';
+  }
+  const record=domain.completeProduction(state,job,{qty,failedQty:0,hours:round((end-start)/3600000),failedCost:0,materials,materialsAlreadyConsumed:!!consumed},id,new Date(end).toISOString(),p=>estimatedCost(state,p));
   if(!plannedJob)state.productionJobs.push(job);record.source='Bambu Cloud';record.materialSource=materialSource;record.durationSource='Bulut baskı kaydı';record.bambuCloudTaskId=task.id;record.bambuTask=task.title;
   const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Istanbul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(end));record.date=day;
   return record;
@@ -241,6 +249,26 @@
   }
   return blocked;
  }
+ function cloudConsumeOnly(state,printer,history,startedAt){
+  const report=printer.bambuCloudTelemetry;if(!report)return [];
+  const ledger=report.filamentConsumption||(report.filamentConsumption={}),pending=[];
+  const cutoff=Date.parse(startedAt);if(!Number.isFinite(cutoff))return pending;
+  for(const task of history.slice().reverse()){
+   const began=Date.parse(task.startTime),ended=Date.parse(task.endTime);
+   if(task.status!==2||!Number.isFinite(began)||began<cutoff||!Number.isFinite(ended)||ended<=began||ended>Date.now()+300000||ledger[task.id]||state.production.some(p=>p.bambuCloudTaskId===task.id&&p.printerId===printer.id))continue;
+   if(active(state).some(j=>j.printerId===printer.id&&j.bambuAutomation?.enabled&&nameKey(j.bambuAutomation.task)===nameKey(task.title)))continue;
+   if(task.skipped>0||task.repetitions>1){pending.push({id:task.id,reason:'Atlanan veya tekrarlanan baskı; kullanılan gramaj doğrulanmalı.'});continue;}
+   try{
+    if(typeof task.id!=='string'||! /^[A-Za-z0-9_-]{1,100}$/.test(task.id))throw Error('Baskı kimliği geçersiz');
+    const product=state.products.find(p=>p.id===smartProduct(state,task).productId),materials=cloudMaterials(state,printer,task,product);
+    const rows=materials.map(m=>({m,spool:state.fil.find(f=>f.id===m.spoolId)}));
+    if(rows.some(({m,spool})=>!spool||!Number.isFinite(m.grams)||m.grams<=0||num(spool.left)<m.grams))throw Error('Yetersiz filament stoğu');
+    for(const {m,spool} of rows){spool.left=round(num(spool.left)-m.grams);spool.opened=true;}
+    ledger[task.id]={materials,recordedAt:new Date().toISOString(),title:task.title,finishedAt:task.endTime};
+   }catch(error){pending.push({id:task.id,reason:String(error.message||error).slice(0,200)});}
+  }
+  return pending;
+ }
  function applyCloudTasks(state,printerId,serial,report,tasks,domain){
   const printer=state.set?.printers?.find(p=>p.id===printerId&&!p.removedAt);if(!printer)throw Error('Yazıcı bulunamadı');
   printer.bambuCloudTelemetry=report;
@@ -257,9 +285,10 @@
   if(Number(task.status)===3){job.bambuReview='Bulut baskısı iptal edildi veya başarısız oldu. Gerçek fireyi üretim kaydından gir.';plan.enabled=false;return null}
   if(!Number.isFinite(end)||end<=start||end>Date.parse(report.reportedAt)+300000){job.bambuReview='Buluttaki baskı bitişi doğrulanamadı.';plan.enabled=false;return null}
   try{
-   const result=domain.completeProduction(state,job,{qty:plan.qty,failedQty:0,hours:round((end-start)/3600000),failedCost:0,materials:plan.materials},'bambu-cloud-'+job.id,new Date(end).toISOString(),p=>estimatedCost(state,p));
+   const consumed=printer.bambuCloudTelemetry?.filamentConsumption?.[String(task.id)];
+   const result=domain.completeProduction(state,job,{qty:plan.qty,failedQty:0,hours:round((end-start)/3600000),failedCost:0,materials:consumed?.materials||plan.materials,materialsAlreadyConsumed:!!consumed},'bambu-cloud-'+job.id,new Date(end).toISOString(),p=>estimatedCost(state,p));
    const dayParts=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Istanbul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(end));const dayPart=key=>dayParts.find(x=>x.type===key).value;
-   result.date=dayPart('year')+'-'+dayPart('month')+'-'+dayPart('day');result.source='Bambu Cloud';result.materialSource='Planlanan reçete';result.durationSource='Bulut baskı kaydı';result.bambuCloudTaskId=String(task.id);result.bambuTask=String(task.title).slice(0,240);plan.enabled=false;return result;
+   result.date=dayPart('year')+'-'+dayPart('month')+'-'+dayPart('day');result.source='Bambu Cloud';result.materialSource=consumed?'Önceden stoktan düşülen Bambu gramajı':'Planlanan reçete';result.durationSource='Bulut baskı kaydı';result.bambuCloudTaskId=String(task.id);result.bambuTask=String(task.title).slice(0,240);plan.enabled=false;return result;
   }catch(error){job.bambuReview=String(error.message||error);plan.enabled=false;return null}
  }
  function dateKey(value){const text=String(value||'');const match=text.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/);return match?match[3]+'-'+match[2].padStart(2,'0')+'-'+match[1].padStart(2,'0'):text.slice(0,10)}
@@ -311,7 +340,7 @@
  function stockCode(kind,id){if(!['products','fil'].includes(kind)||!id)throw Error('Stok kodu geçersiz');return 'LAYER:'+kind+':'+encodeURIComponent(id)}
  function parseCode(value){const m=String(value||'').trim().match(/^LAYER:(products|fil):(.+)$/);if(!m)throw Error('Layer stok kodu okunamadı');return {kind:m[1],id:decodeURIComponent(m[2])}}
  function adjustStock(state,kind,id,delta){const item=state[kind]?.find(x=>x.id===id),field=kind==='products'?'stock':'left',change=Number(delta);if(!item||!['products','fil'].includes(kind)||!Number.isFinite(change)||!change||kind==='products'&&!Number.isInteger(change))throw Error('Stok miktarı geçersiz');const next=round(num(item[field])+change);if(next<0||kind==='fil'&&num(item.weight)>0&&next>num(item.weight))throw Error('Stok sınırı aşılıyor');item[field]=next;if(kind==='fil'&&change<0)item.opened=true;return next}
- const api={active,plannedMaterials,arm,normalizeReport,productParts,estimatedCost,processReport,cloudDevices,cloudReport,cloudTaskHistory,cloudMaterialKey,cloudDetails,materialKey,smartSpool,smartProduct,cloudInventoryIdentity,cloudMaterials,cloudRuleTask,cloudReviewTask,cloudAutomatic,applyCloudTasks,forecast,plannedHours,schedule,printerAvailability,profitability,salesRanking,stockCode,parseCode,adjustStock};
+ const api={active,plannedMaterials,arm,normalizeReport,productParts,estimatedCost,processReport,cloudDevices,cloudReport,cloudTaskHistory,cloudMaterialKey,cloudDetails,materialKey,smartSpool,smartProduct,cloudInventoryIdentity,cloudMaterials,cloudRuleTask,cloudReviewTask,cloudAutomatic,cloudConsumeOnly,applyCloudTasks,forecast,plannedHours,schedule,printerAvailability,profitability,salesRanking,stockCode,parseCode,adjustStock};
  if(typeof module!=='undefined')module.exports=api;else root.LayerWorkshop=api;
 })(typeof window!=='undefined'?window:globalThis);
 
