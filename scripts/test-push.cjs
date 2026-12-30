@@ -40,3 +40,14 @@ test('service worker offline navigation uses the shell index for shortcut URLs',
  let response;callbacks.fetch({request:{method:'GET',mode:'navigate',url:'https://example.com/app/?open=prod'},respondWith:p=>response=p});
  assert.equal(await response,'offline shell');assert.deepEqual(matches,['https://example.com/app/index.html']);
 });
+test('spool review notification routes the exact request to open or closed app',async()=>{
+ const callbacks={},alerts=[],links=[],messages=[],id='44c96783-d76e-4a30-83a5-71cb763dcb02';
+ let tabs=[],pending;
+ const self={registration:{scope:'https://example.com/app/',showNotification:async(_,options)=>alerts.push(options)},addEventListener:(k,f)=>callbacks[k]=f,clients:{matchAll:async()=>tabs,openWindow:async url=>links.push(url)}};
+ vm.runInNewContext(fs.readFileSync('sw.js','utf8'),{self,URL});
+ const send=async spoolReview=>{callbacks.push({data:{json:()=>({page:'prn',spoolReview,tag:'spool-'+spoolReview})},waitUntil:p=>pending=p});await pending;callbacks.notificationclick({notification:{data:alerts.at(-1).data,close(){}},waitUntil:p=>pending=p});await pending;};
+ await send(id);assert.equal(links[0],'https://example.com/app/?open=prn&spoolReview='+id);
+ tabs=[{url:'https://example.com/app/',focus:async()=>{},postMessage:x=>messages.push(x)}];await send(id);assert.equal(messages[0].spoolReview,id);assert.equal(links.length,1);
+ await send('not-a-uuid');assert.equal(messages[1].spoolReview,null);
+});
+

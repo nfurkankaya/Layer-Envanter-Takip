@@ -89,6 +89,16 @@
   gate('Atölye hesabıyla giriş yap','<form id="cloud-login"><label class="cloud-label">Kullanıcı adı<input id="cloud-username" autocomplete="username" value="layerstudiosivas" required></label><label class="cloud-label">Şifre<input id="cloud-password" type="password" autocomplete="current-password" required></label><label class="cloud-check"><input type="checkbox" id="cloud-remember" checked> Beni hatırla</label><button type="submit">Giriş yap</button></form>');
   window.resetLayerNavigation?.();$('cloud-login').onsubmit=async event=>{event.preventDefault();const name=$('cloud-username').value.trim().toLowerCase();if(name!=='layerstudiosivas'){say('Kullanıcı adı veya şifre yanlış.',true);return;}const result=await db.auth.signInWithPassword({email:'layerstudiosivas@layerstudiosivas.invalid',password:$('cloud-password').value});if(result.error){say('Kullanıcı adı veya şifre yanlış.',true);return;}try{await workspace(result.data.session);}catch(e){say(e.message,true);}};
  }
+ window.layerSpoolPending=async review=>{
+  if(!verifiedOnline||!navigator.onLine)throw Error('Makara eşleştirmesi için Layer oturumu ve internet gerekli.');
+  return call('layer_spool_pending',{p_review:review||null});
+ };
+ window.layerSpoolConfirm=async(review,spools)=>{
+  if(!verifiedOnline||!navigator.onLine||busy||blocked||dirty())throw Error('Önce internet bağlantısını ve bekleyen değişikliklerin eşitlenmesini kontrol et.');
+  const result=await call('layer_spool_confirm',{p_review:review,p_choices:spools});
+  return result;
+ };
+ window.layerSpoolSync=()=>refresh();
  window.layerBambuCloud=async(action,data={})=>{
   if(!navigator.onLine)throw Error('Bulut bağlantısı için internet gerekli.');
   const {data:session,error}=await db.auth.getSession();

@@ -38,11 +38,28 @@
   if(page==='fil')document.querySelector('[data-module-target="fil"]')?.click();
   if(page==='prn')document.querySelector('[data-module-target="prn"]')?.click();
  }
- if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',event=>{if(event.data?.type==='LAYER_PUSH_OPEN')openNotificationPage(event.data.page)});
+ let queuedSpool=null;
+ function resumeSpool(){
+  if(!queuedSpool||!document.body.classList.contains('cloud-ready')||!window.layerCanApplyUpdate?.()||!window.layerOpenSpoolReview)return;
+  const review=queuedSpool;queuedSpool=null;window.layerOpenSpoolReview(review);
+ }
+ function routePush(page,review){
+  if(page==='prn'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(review||'')){
+   queuedSpool=review;resumeSpool();
+   if(queuedSpool&&document.body.classList.contains('cloud-ready'))toast('Açık işlemini bitirince makara seçimi açılacak.');
+  }else openNotificationPage(page);
+ }
+ if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',event=>{if(event.data?.type==='LAYER_PUSH_OPEN')routePush(event.data.page,event.data.spoolReview)});
+ document.addEventListener?.('visibilitychange',resumeSpool);
+ window.addEventListener('focus',resumeSpool);
+ window.addEventListener('online',resumeSpool);
+ window.addEventListener('layer:render',()=>{if(queuedSpool)requestAnimationFrame(resumeSpool)});
+ if(typeof setInterval==='function')setInterval(()=>{if(queuedSpool&&!document.hidden)resumeSpool()},1500);
  window.addEventListener('layer:render',()=>{
   if(!document.body.classList.contains('cloud-ready'))return;
   const url=new URL(location.href),page=url.searchParams.get('open');if(!page)return;
-  url.searchParams.delete('open');history.replaceState(history.state,'',url.toString());requestAnimationFrame(()=>openNotificationPage(page));
+  const review=url.searchParams.get('spoolReview');
+  url.searchParams.delete('open');url.searchParams.delete('spoolReview');history.replaceState(history.state,'',url.toString());requestAnimationFrame(()=>routePush(page,review));
  });
 })();
 
