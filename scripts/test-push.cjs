@@ -50,4 +50,13 @@ test('spool review notification routes the exact request to open or closed app',
  tabs=[{url:'https://example.com/app/',focus:async()=>{},postMessage:x=>messages.push(x)}];await send(id);assert.equal(messages[0].spoolReview,id);assert.equal(links.length,1);
  await send('not-a-uuid');assert.equal(messages[1].spoolReview,null);
 });
+test('a pending spool link waits for sign-in and never interrupts an open editor',()=>{
+ const callbacks={},opened=[],id='44c96783-d76e-4a30-83a5-71cb763dcb02';
+ let ready=false,safe=false;
+ const context={URL,navigator:{onLine:true},location:{href:'https://example.com/app/?open=prn&spoolReview='+id},history:{replaceState:(_,__,url)=>context.location.href=url},document:{body:{classList:{contains:()=>ready}}},requestAnimationFrame:f=>f(),addEventListener:(event,listener)=>(callbacks[event]??=[]).push(listener),layerCanApplyUpdate:()=>safe,layerOpenSpoolReview:r=>opened.push(r),toast(){}};
+ context.window=context;vm.runInNewContext(fs.readFileSync('push-client.js','utf8'),context);
+ const fire=event=>callbacks[event].forEach(f=>f());
+ fire('layer:render');assert.equal(opened.length,0);ready=true;fire('layer:render');assert.equal(opened.length,0);
+ safe=true;fire('focus');fire('layer:render');assert.deepEqual(opened,[id]);assert.equal(context.location.href,'https://example.com/app/');
+});
 
