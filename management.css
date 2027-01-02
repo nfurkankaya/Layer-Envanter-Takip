@@ -296,3 +296,15 @@ body .sheet #calc .farm-cost{background:var(--soft);color:var(--ink);padding:12p
 .farm-scale{grid-template-columns:repeat(6,minmax(0,1fr))}
 @media(max-width:680px){.farm-scale{grid-template-columns:repeat(3,minmax(0,1fr))}.farm-scale span:nth-child(even){display:none}}
 @media(max-width:360px){body #view .workshop-panel{padding:8px}.farm-plan{padding:6px}.farm-scale{font-size:10px}.farm-plan h3{overflow-wrap:anywhere}}
+
+.bambu-center .bambu-panel[data-printer]{margin:14px 0 0}
+.bambu-panel .bambu-tabs{flex-wrap:wrap;overflow:visible;border-bottom:1px solid var(--line);margin-bottom:14px}
+.bambu-panel .bambu-tabs button{white-space:normal;min-width:0}
+.bambu-panel .bambu-tabs button[aria-pressed=true]{color:var(--acc-ink)}
+@media(max-width:680px){
+ .bambu-center .bambu-panel[data-printer]{padding:10px}
+ .bambu-panel .bambu-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .bambu-panel .bambu-tabs button{padding:6px;font-size:12px;overflow-wrap:anywhere}
+ .bambu-panel .bambu-tabs button:last-child{grid-column:1/-1}
+ .bambu-panel .bambu-metric strong{overflow-wrap:anywhere}
+}
