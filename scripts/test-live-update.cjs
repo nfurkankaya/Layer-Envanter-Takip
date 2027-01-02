@@ -18,3 +18,9 @@ test('manual apply skips idle delay but never bypasses unsaved-change guard',asy
  const calls=[];let unsaved=true;const controller=createUpdater({plugin:{current:async()=>({bundle:{id:'builtin'}}),list:async()=>({bundles:[]}),download:async()=>({id:'new',version:target.version,checksum:target.checksum}),set:async()=>calls.push('apply')},manifest:async()=>target,runtime:'native-a',builtinVersion:'1.2.0+0000000000000000',canApply:manual=>manual&&!unsaved,status:state=>calls.push(state)});
  await controller.check();assert.equal(await controller.apply(true),false);assert(calls.includes('blocked'));unsaved=false;assert.equal(await controller.apply(true),true);assert(calls.includes('apply'));
 });
+
+test('resume automatically applies an already verified package without downloading twice',async()=>{
+ const f=fixture();f.idle(false);await f.controller.check();await f.controller.check();
+ assert.deepEqual(f.calls,['download']);f.idle(true);await f.controller.check();
+ assert.deepEqual(f.calls,['download','set']);
+});

@@ -182,7 +182,7 @@ const layerOptions={design:["ledger","atelier","monitor"],theme:['system','light
 for(const [key,values] of Object.entries(layerOptions)){
   let value;
   try{value=localStorage.getItem('layer.ui.'+key)}catch{}
-  document.documentElement.dataset[key]=values.includes(value)?value:values[0];
+  document.documentElement.dataset[key]=values.includes(value)?value:(key==="theme"?"dark":values[0]);
 }
 function viewSwitch(key){
   const theme=key==='theme', design=key==='design', labels=design?['Sevkiyat Defteri','Atölye Masası','Üretim Monitörü']:theme?['Sistem','Açık','Koyu']:['Kart','Liste'];
@@ -572,7 +572,7 @@ function calcHtml(){
   var d=draft,o=parts(d),c=cost(d),nt=net(d,d.price),u=nt-c,n=num(d.stock),k=u>=0?'pos':'neg';
   function R(a,b){return b?'<div><span>'+a+'</span><span>'+fmt(b)+'</span></div>':''}
   var rows=d.type==='uretim'?'<div><span>1 gram filament</span><span>'+fmt(num(d.kg)/1000)+'</span></div>'+R('Filament',o.fil)+R('Elektrik',o.el)+R('İşçilik',o.lab)+R('Amortisman',o.am)+R('Fire payı',o.wa):R('Alış maliyeti (adet)',o.alis);
-  return rows+R('Paketleme + kargo',o.pack)+R('Ek malzemeler',o.ex)+'<div><b>Nihai birim maliyet</b><b>'+fmt(c)+'</b></div><div><span>Satış (KDV hariç)</span><span>'+fmt(nt)+'</span></div><div><span>Birim net kâr</span><span class="'+k+'">'+fmt(u)+'</span></div><div><span>'+n+' adedin hepsi satılırsa kâr</span><b class="'+k+'">'+fmt(u*n)+'</b></div>';
+  return '<div class="farm-cost"><strong>'+(!nt?'Satış fiyatı gir':u<0?'Maliyetin altında':'Kâr marjı %'+(100*u/nt).toLocaleString('tr-TR',{maximumFractionDigits:1}))+'</strong><b class="'+k+'">'+fmt(u)+'</b></div>'+rows+R('Paketleme + kargo',o.pack)+R('Ek malzemeler',o.ex)+'<div><b>Nihai birim maliyet</b><b>'+fmt(c)+'</b></div><div><span>Satış (KDV hariç)</span><span>'+fmt(nt)+'</span></div><div><span>Birim net kâr</span><span class="'+k+'">'+fmt(u)+'</span></div><div><span>'+n+' adedin hepsi satılırsa kâr</span><b class="'+k+'">'+fmt(u*n)+'</b></div>';
 }
 function redraw(){var s=document.querySelector('.sheet'),y=s?s.scrollTop:0;drawSheet();s=document.querySelector('.sheet');if(s)s.scrollTop=y}
 function drawSheet(){
@@ -1034,17 +1034,17 @@ input,select{min-height:42px;border-radius:var(--radius-sm);background:var(--car
 @media(max-width:420px){.dashboard-kpi{min-height:96px;padding:11px}.dashboard-kpi small{font-size:11px}.dashboard-finance>div{gap:4px;padding:10px}.filament-overview{gap:8px}.filament-overview>article{min-height:92px;padding:12px}.filament-overview b{font-size:21px}.filament-toolbar{align-items:stretch;flex-direction:column;gap:7px}.filament-search{max-width:none}.spool-card{padding:13px}.spool-actions{grid-template-columns:1fr 1fr}.spool-actions button:last-child{grid-column:1/-1}.purchase-forecast{grid-template-columns:1fr}.purchase-forecast>strong{grid-column:auto;grid-row:auto}.grid3{grid-template-columns:minmax(0,1fr)}}
 </style>
 <link rel="stylesheet" href="studio.css?v=8">
-<link rel="stylesheet" href="management.css?v=13">
+<link rel="stylesheet" href="management.css?v=14">
 <script src="management-model.js?v=3"></script>
-<script src="management-ui.js?v=4"></script>
+<script src="management-ui.js?v=5"></script>
 <script src="crm.js?v=3"></script>
 <script src="erp-domain.js?v=3"></script>
 <script src="erp-planning.js?v=6"></script>
 <script src="erp-operations.js?v=3"></script>
 <script src="workshop-model.js?v=6"></script>
 <script src="workshop-qr.js?v=1"></script>
-<script src="workshop-ui.js?v=8"></script>
-<script src="features.js?v=32"></script>
+<script src="workshop-ui.js?v=9"></script>
+<script src="features.js?v=33"></script>
 <script>
 window.layerCanApplyUpdate=function(manual=false){
   if(document.hidden||typeof window.layerHasUnsyncedChanges!=='function'||window.layerHasUnsyncedChanges())return false;
@@ -1063,12 +1063,12 @@ window.layerCanApplyUpdate=function(manual=false){
 <script src="push-client.js?v=3"></script>
 <script>
 if('serviceWorker' in navigator&&location.protocol==='https:'&&!window.Capacitor?.isNativePlatform()){
-  let previousController=navigator.serviceWorker.controller,registration,activationRequested=false,reloadPending=false;
+  let previousController=navigator.serviceWorker.controller,registration,activationRequested=0,reloadPending=false;
   function applyWebUpdate(){
     if(!window.layerCanApplyUpdate())return;
-    if(reloadPending){location.reload();return}
-    if(registration?.waiting&&!activationRequested&&navigator.serviceWorker.controller){
-      activationRequested=true;registration.waiting.postMessage('ACTIVATE_UPDATE');
+    if(reloadPending){reloadPending=false;location.reload();return}
+    if(registration?.waiting&&Date.now()-activationRequested>10000&&navigator.serviceWorker.controller){
+      activationRequested=Date.now();registration.waiting.postMessage('ACTIVATE_UPDATE');
     }
   }
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
@@ -1076,7 +1076,7 @@ if('serviceWorker' in navigator&&location.protocol==='https:'&&!window.Capacitor
     previousController=navigator.serviceWorker.controller;
     activationRequested=false;applyWebUpdate();
   });
-  navigator.serviceWorker.register('./sw.js').then(reg=>{
+  navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>{
     registration=reg;applyWebUpdate();
     reg.addEventListener('updatefound',()=>{
       const worker=reg.installing;
@@ -1086,11 +1086,11 @@ if('serviceWorker' in navigator&&location.protocol==='https:'&&!window.Capacitor
     document.addEventListener('visibilitychange',check);
     window.addEventListener('online',check);
     setInterval(applyWebUpdate,1000);
-    setInterval(check,300000);
+    window.addEventListener('pageshow',check);
+    check();setInterval(check,60000);
   }).catch(()=>{});
 }
 window.addEventListener('offline',()=>toast('İnternet bağlantısı kesildi'));
 window.addEventListener('online',()=>toast('İnternet bağlantısı kuruldu'));
 </script></body>
 </html>
-

@@ -1,6 +1,6 @@
 # Layer otomatik uygulama güncellemeleri
 
-Layer 1.2 APK bir kez kurulduktan sonra HTML/CSS/JavaScript güncellemeleri APK indirmeden alınır. Uygulama açılışta, ön plana geldiğinde ve açıkken beş dakikada bir mevcut GitHub Pages yayınını kontrol eder. İnternet yoksa mevcut paket çalışmaya devam eder.
+Layer 1.2 APK bir kez kurulduktan sonra HTML/CSS/JavaScript güncellemeleri APK indirmeden alınır. Uygulama açılışta, ön plana geldiğinde ve açıkken dakikada bir mevcut GitHub Pages yayınını kontrol eder. İnternet yoksa mevcut paket çalışmaya devam eder.
 
 Yeni paket açılışta veya uygulama ön plana geldiğinde kontrol edilir ve indirilir. Güvenli olduğunda hemen otomatik uygulanır. Açık form, odaklanmış giriş alanı, şifresi girilmiş giriş ekranı, kayıt çakışması veya buluta gönderilmemiş değişiklik varsa işlemin tamamlanması beklenir. Web ve PWA da bekleyen Service Worker güncellemesini aynı güvenli koşullarda otomatik etkinleştirir. Supabase oturumu, localStorage ve IndexedDB farklı bir sunucuya taşınmaz.
 

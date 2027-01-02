@@ -137,6 +137,22 @@
    drawCloudAccount(el,await window.layerBambuCloud(action.slice(6),args));if(action==='cloud-select'||action==='cloud-refresh')toast('Bulut kontrolü sıraya alındı');
   }finally{b.disabled=false;}
  }
+ function timeline(rows,availability,now,formatTime){
+  const hour=3600000,from=Math.floor(now/hour)*hour+calendarShift*168*hour,to=from+12*hour;
+  const pos=t=>100*(t-from)/(to-from);
+  const heading=Array.from({length:6},(_,i)=>'<span>'+new Date(from+2*i*hour).toISOString().slice(11,16)+'</span>').join('');
+  if(!availability.length)return '';
+  return '<div class="farm-plan"><h3>Yazıcı planı · '+e(formatTime(from))+' – '+e(formatTime(to))+'</h3><small>Planlanan saatler · Kırmızı çizgi şu anı gösterir.</small><div class="farm-scale">'+heading+'</div>'+availability.map(p=>{
+   const tasks=rows.filter(r=>r.job.printerId===p.id&&r.end!=null&&r.end>from&&r.start<to);
+   const lanes=[];
+   const bars=tasks.sort((a,b)=>a.start-b.start).map(r=>{
+    let i=lanes.findIndex(end=>end<=r.start);if(i<0)i=lanes.length;lanes[i]=r.end;
+    const name=e(r.job.productName||r.job.name||'Baskı'),label=name+' · '+e(formatTime(r.start))+' – '+e(formatTime(r.end))+(r.overlap?' · Çakışma':'');
+    return '<button data-erp="edit" data-kind="productionJobs" data-id="'+e(r.job.id)+'" aria-label="'+label+'" title="'+label+'" class="'+(r.overlap?'conflict':'')+'" style="left:'+pos(Math.max(from,r.start))+'%;width:'+(pos(Math.min(to,r.end))-pos(Math.max(from,r.start)))+'%;top:'+(i*42+2)+'px">'+name+'</button>';
+   }).join('');
+   return '<div class="farm-row"><div><b>'+e(p.name)+'</b><small>'+(p.until?'Son bitiş '+e(formatTime(p.until)):'Gelecek saatli iş yok')+(p.unscheduled?' · '+p.unscheduled+' eksik saat':'')+'</small></div><div class="farm-track" style="height:'+Math.max(46,lanes.length*42+4)+'px">'+(bars||'<small>Bu aralıkta plan yok</small>')+(now>=from&&now<to?'<i style="left:'+pos(now)+'%"></i>':'')+'</div></div>';
+  }).join('')+'</div>';
+ }
  function calendar(){
   const start=new Date(date()+'T00:00:00Z');start.setUTCDate(start.getUTCDate()+calendarShift*7);
   const days=Array.from({length:7},(_,i)=>{const d=new Date(start);d.setUTCDate(d.getUTCDate()+i);return d});
@@ -144,7 +160,7 @@
   const now=Date.parse(date()+'T'+new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Istanbul',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date())+':00Z');
   const availability=W.printerAvailability(S,now);
   const body='<div class="row sp">'+button('calendar-prev','‹ Önceki hafta')+button('calendar-now','Bugün')+button('calendar-next','Sonraki hafta ›')+'</div>'+
-    '<div class="workshop-calendar">'+days.map(d=>{
+    timeline(rows,availability,now,formatTime)+'<div class="workshop-calendar">'+days.map(d=>{
      const key=d.toISOString().slice(0,10),dayStart=d.getTime(),dayEnd=dayStart+86400000;
      const jobs=rows.filter(r=>r.start==null?r.day===key:r.start<dayEnd&&(r.end??r.start+1)>dayStart).sort((a,b)=>(a.start??Infinity)-(b.start??Infinity));
      const fmtDate=new Intl.DateTimeFormat('tr-TR',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}).format(d);
@@ -255,4 +271,3 @@
  window.addEventListener('pagehide',stopCamera);
  window.LayerWorkshopUI={productArchive,printProfile};
 })();
-
