@@ -37,7 +37,7 @@
      const selected=task.materials.length>1?(printer?.bambuSpoolMap?.[key]||suggestion.spoolId):null;
      candidates.sort((a,b)=>Number(suggested.includes(b.id))-Number(suggested.includes(a.id))||Number(b.opened)-Number(a.opened));
      return '<label class="spool-choice"><span><i class="bambu-dot" style="display:inline-block;background:'+e(/^#[a-f0-9]{6}$/i.test(m.color)?m.color:'#888')+'"></i> '+e(m.type)+' · '+e(m.color)+' · <b>'+e(m.grams)+' g</b></span><select data-spool-choice-review><option value="">Kullanılan makarayı seç</option>'+candidates.map(f=>'<option value="'+e(f.id)+'" '+(n(f.left)<Number(m.grams)?'disabled':selected===f.id?'selected':'')+'>'+e([f.brand,f.material||f.type,f.color].filter(Boolean).join(' · '))+' · '+e(f.left)+' g · '+(f.opened?'Açık':'Kapalı')+' · '+e(String(f.id).slice(-5))+'</option>').join('')+'</select></label>';
-    }).join('')+'<p class="about-note">Bambu’nun bildirdiği gramaj seçtiğin makaradan düşer. Layer bu yazıcıdaki yuva, tür ve rengi sonraki baskılar için hatırlar.</p><p role="alert" id="spool-alert"></p>'+button('spool-confirm','Stoktan düş ve eşleşmeyi hatırla',review);
+    }).join('')+'<p class="about-note">Bambu’nun bildirdiği gramaj seçtiğin makaradan düşer. Uygulama bu yazıcıdaki yuva, tür ve rengi sonraki baskılar için hatırlar.</p><p role="alert" id="spool-alert"></p>'+button('spool-confirm','Stoktan düş ve eşleşmeyi hatırla',review);
   }catch(error){body.textContent=error.message||'Baskı bilgisi alınamadı.';body.insertAdjacentHTML('beforeend',button('spool-open','Tekrar dene',review||''));}
  }
  window.layerOpenSpoolReview=openSpoolReview;
@@ -55,11 +55,106 @@
  }
  const bambuViews=new Map();
  const bambuTabs=[['monitor','Baskı durumu'],['ams','AMS ve makaralar'],['history','Baskı geçmişi'],['rules','Otomatik üretim'],['connection','Bağlantı']];
+ // Optional browser connections. Credentials never become part of S, backups or URL parameters.
+ const protocols={
+  moon:['Klipper / Moonraker','printer/objects/query?print_stats&virtual_sdcard&extruder&heater_bed'],
+  octo:['OctoPrint','api/job'],
+  prusa:['PrusaLink v1','api/v1/status']
+ };
+ const connections=new Map();
+ function deviceReading(kind,body){
+  const moon=body?.result?.status;
+  let state,task,percent,seconds,nozzle,bed;
+  if(kind==='moon'){
+   state=moon?.print_stats?.state;task=moon?.print_stats?.filename;
+   if(moon?.virtual_sdcard?.progress!=null)percent=moon.virtual_sdcard.progress*100;
+   nozzle=moon?.extruder?.temperature;bed=moon?.heater_bed?.temperature;
+  }else if(kind==='octo'){
+   state=body?.state;task=body?.job?.file?.display||body?.job?.file?.name;
+   percent=body?.progress?.completion;seconds=body?.progress?.printTimeLeft;
+  }else{
+   state=body?.printer?.state;percent=body?.job?.progress;seconds=body?.job?.time_remaining;
+   nozzle=body?.printer?.temp_nozzle;bed=body?.printer?.temp_bed;
+  }
+  if(typeof state!=='string'||!state.trim())throw Error('Yanıt seçilen bağlantı türüyle uyuşmuyor.');
+  const states={printing:'RUNNING',busy:'PREPARE',paused:'PAUSE',pausing:'PAUSE',standby:'IDLE',idle:'IDLE',ready:'IDLE',operational:'IDLE',finished:'FINISH',complete:'FINISH',cancelled:'FAILED',error:'FAILED',offline:'OFFLINE',closed:'OFFLINE',stopped:'FAILED',attention:'PAUSE',connecting:'INIT',cancelling:'PAUSE'};
+  const now=new Date().toISOString();
+  return {state:states[state.trim().toLowerCase()]||'UNKNOWN',reportedAt:now,detailAt:now,task:typeof task==='string'?task.slice(0,180):'',percent:Number.isFinite(percent)?Math.min(100,Math.max(0,Math.round(percent))):null,remainingMinutes:Number.isFinite(seconds)&&seconds>=0?Math.ceil(seconds/60):null,nozzle:Number.isFinite(nozzle)?Math.round(nozzle):null,bed:Number.isFinite(bed)?Math.round(bed):null};
+ }
+ function deviceUrl(value,kind){
+  let url;try{url=new URL(value)}catch{throw Error('Yazıcının tam HTTPS adresini gir.')}
+  if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash||!Object.hasOwn(protocols,kind))throw Error('Kullanıcı bilgisi ve sorgu içermeyen bir HTTPS adresi gir.');
+  if(!url.pathname.endsWith('/'))url.pathname+='/';
+  return new URL(protocols[kind][1],url).href;
+ }
+ async function readDevice(link){
+  const abort=new AbortController(),timeout=setTimeout(()=>abort.abort(),10000);
+  link.abort=abort;
+  try{
+   const response=await fetch(link.url,{method:'GET',mode:'cors',redirect:'error',cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:abort.signal,headers:link.key?{'X-Api-Key':link.key}:{}});
+   if(!response.ok)throw Error([401,403].includes(response.status)?'Yetki reddedildi. API anahtarını kontrol et.':'Yazıcı yanıtı '+response.status+' · Adresi ve bağlantı türünü kontrol et.');
+   return deviceReading(link.kind,await response.json());
+  }catch(err){
+   if(err.name==='AbortError')throw Error('Yazıcı zamanında yanıt vermedi.');
+   if(err instanceof TypeError)throw Error('Erişilemedi. Ağı, HTTPS sertifikasını ve tarayıcı erişim iznini (CORS) kontrol et.');
+   if(err instanceof SyntaxError)throw Error('Yazıcı geçerli veri göndermedi.');
+   throw err;
+  }finally{clearTimeout(timeout);link.abort=null;}
+ }
+ function detach(id){
+  const link=connections.get(id);connections.delete(id);
+  if(link){link.abort?.abort();link.key='';}
+ }
+ function directPanel(p){
+  const link=connections.get(String(p.id)),t=link?.reading;
+  const live=t&&Date.now()-Date.parse(t.reportedAt)<120000&&!link.error;
+  const label={IDLE:'Boşta',RUNNING:'Baskıda',PREPARE:'Meşgul',PAUSE:'Duraklatıldı',FAILED:'İşlem durdu',FINISH:'Tamamlandı',OFFLINE:'Çevrimdışı',INIT:'Bağlanıyor'};
+  return '<article class="bambu-panel direct-panel" data-device="'+e(p.id)+'"><div class="feature-head"><h3>'+e(p.name)+'</h3><small>'+(link?protocols[link.kind][0]:'Bağlantı isteğe bağlı')+'</small></div>'+
+    (live?'<div class="bambu-run"><div><b>'+e(label[t.state]||'Durum bilinmiyor')+'</b><small>'+e(t.task)+'</small></div>'+(['RUNNING','PAUSE'].includes(t.state)&&t.percent!=null?'<div class="bambu-progress"><strong>%'+t.percent+'</strong><progress max="100" value="'+t.percent+'"></progress></div>':'')+'</div><div class="bambu-metrics">'+metric('Son veri',timestamp(t.reportedAt))+(t.nozzle!=null?metric('Nozul',t.nozzle,' °C'):'')+(t.bed!=null?metric('Tabla',t.bed,' °C'):'')+(t.remainingMinutes!=null?metric('Kalan süre',t.remainingMinutes,' dk'):'')+'</div>':'<p class="about-note">'+e(link?.error||(link?'Güncel veri bekleniyor.':'Bağlamadan da üretim ve bakım kaydı tutabilirsin.'))+'</p>')+
+    '<div class="row">'+(link?button('device-reload','Yenile',p.id)+button('device-stop','Bağlantıyı kes',p.id):button('device-add','Yazıcıya bağlan',p.id))+'</div></article>';
+ }
+ function paintDevice(id){
+  const p=S.set.printers.find(p=>!p.removedAt&&String(p.id)===id);
+  if(!p){detach(id);return;}
+  for(const el of document.querySelectorAll('.direct-panel'))if(el.dataset.device===id)el.outerHTML=directPanel(p);
+  window.dispatchEvent(new Event('workshop:telemetry'));
+ }
+ async function pollDevice(id){
+  const link=connections.get(id);
+  if(!link||link.abort||document.hidden)return;
+  if(!S.set.printers.some(p=>String(p.id)===id&&!p.removedAt)){detach(id);return;}
+  try{link.reading=await readDevice(link);link.error='';}catch(err){link.error=err.message;}
+  if(connections.get(id)===link)paintDevice(id);
+ }
+ function connectDevice(id){
+  const printer=S.set.printers.find(p=>!p.removedAt&&String(p.id)===id);if(!printer)return;
+  const el=modal('Yazıcı bağlantısı','<form id="device-form"><b>'+e(printer.name)+'</b><label>Bağlantı türü<select name="kind">'+Object.entries(protocols).map(([k,[name]])=>'<option value="'+k+'">'+name+'</option>').join('')+'</select></label><label>Yazıcı veya sunucu adresi<input name="address" type="url" required autocomplete="off" placeholder="https://yazicim.example/"></label><label>API anahtarı (gerekiyorsa)<input type="password" name="key" autocomplete="off"></label><p class="about-note">Yalnızca kendi güvendiğin HTTPS sunucunu kullan. Sunucu bu uygulamadan erişime izin vermeli. Anahtar sadece girdiğin adrese gönderilir ve sayfa kapanınca veya yenilenince unutulur.</p><p class="about-note">Salt okunur izleme · Ekran açıkken 30 saniyede bir. Stok hareketi oluşturmaz.</p><p role="alert"></p><button type="submit" class="pri">Test et ve bağlan</button></form>');
+  if(!el)return;
+  el.querySelector('form').onsubmit=async ev=>{
+   ev.preventDefault();const form=ev.currentTarget,submit=form.querySelector('button'),note=form.querySelector('[role=alert]');
+   if(submit.disabled)return;submit.disabled=true;note.textContent='Kontrol ediliyor…';
+   try{
+    const values=new FormData(form),kind=values.get('kind');
+    const link={kind,url:deviceUrl(values.get('address'),kind),key:values.get('key').trim()};
+    link.reading=await readDevice(link);
+    if(!el.isConnected||!document.body.classList.contains('cloud-ready'))return;
+    detach(id);connections.set(id,link);close();paintDevice(id);toast('Yazıcı izlemeye bağlandı.');
+   }catch(err){note.textContent=err.message;}finally{submit.disabled=false;}
+  };
+ }
+ window.workshopPrinterData=id=>{
+  const link=connections.get(String(id));return link&&!link.error?link.reading:null;
+ };
+ function pollAll(){if(!document.hidden&&document.body.classList.contains('cloud-ready'))for(const id of connections.keys())void pollDevice(id);}
+ setInterval(pollAll,30000);
+ document.addEventListener('visibilitychange',pollAll);
+ window.addEventListener('workshop:logout',()=>{for(const id of connections.keys())detach(id);if(document.getElementById('device-form'))close();});
  function printers(){
-  const rows=(S.set.printers||[]).filter(p=>!p.removedAt&&(/bambu|p2s|p1s|p1p|x1c|a1|h2d/i.test(p.name+' '+(p.model||''))||p.bambuTelemetry||p.bambuCloudTelemetry));
+  const rows=(S.set.printers||[]).filter(p=>!p.removedAt&&(/bambu|\b(p2s|p1s|p1p|x1c|a1|h2d)\b/i.test(p.name+' '+(p.model||''))||p.bambuTelemetry||p.bambuCloudTelemetry));
 
+  const other=(S.set.printers||[]).filter(p=>!p.removedAt&&!rows.includes(p));
   if(rows.some(p=>bambuViews.get(String(p.id))==='connection'))void bambuStatus();
-  return '<section class="box bambu-center"><h2>Yazıcı kontrol merkezi</h2>'+(rows.length?rows.map(bambuPanel).join(''):'<p class="about-note">Bambu Lab yazıcını tanımla.</p>'+button('cloud-account','Hesap bağlantısı'))+'</section>';
+  return '<section class="box bambu-center"><h2>Yazıcı kontrol merkezi</h2>'+(rows.length||other.length?rows.map(bambuPanel).join('')+other.map(directPanel).join(''):'<p class="about-note">İzlemek için önce bir yazıcı ekle.</p>'+button('cloud-account','Hesap bağlantısı'))+'</section>';
  }
  const metric=(label,value,unit='')=>'<div class="bambu-metric"><small>'+label+'</small><strong>'+(value==null||value===''?'—':e(value)+unit)+'</strong></div>';
  const timestamp=value=>value&&Number.isFinite(Date.parse(value))?new Date(value).toLocaleString('tr-TR'):'Henüz alınmadı';
@@ -112,7 +207,7 @@
  function bambuMapping(p,key){
   const [unit,slot,type,color]=(key||'0:0').split(':');
   const live=p.bambuCloudTelemetry?.ams?.find(u=>String(u.id)===unit)?.trays?.find(t=>String(t.id)===slot&&t.color===color),automatic=W.smartSpool(S,{type,color,brand:live?.brand}),selected=p.bambuSpoolMap?.[key]||automatic.spoolId;
-  modal('AMS makarasını eşleştir','<div class="g2"><label>AMS kimliği<input id="bambu-map-unit" type="number" min="0" max="255" value="'+e(unit)+'" '+(color?'readonly':'')+'></label><label>Yuva kimliği<input id="bambu-map-slot" type="number" min="0" max="255" value="'+e(slot)+'" '+(color?'readonly':'')+'></label></div>'+(color?'<p><i class="bambu-dot" style="display:inline-block;background:'+e(color)+'"></i> '+e(type)+' · '+e(color)+'</p>':'')+'<label>Layer filament makarası<select id="bambu-map-spool"><option value="">Otomatik eşleştirmeyi kullan</option>'+S.fil.filter(f=>!type||W.materialKey(f.material||f.type)===W.materialKey(type)).map(f=>'<option value="'+e(f.id)+'" '+(selected===f.id?'selected':'')+'>'+e([f.brand,f.material||f.type,f.color].filter(Boolean).join(' · '))+' · '+e(f.left)+' g</option>').join('')+'</select></label><p class="about-note">'+e(automatic.reason)+' · Özel eşleşme yalnızca sonraki baskılarda kullanılır.</p>'+button('bambu-map-save','Eşleşmeyi kaydet',p.id,color?'data-slot="'+e(key)+'"':''));
+  modal('AMS makarasını eşleştir','<div class="g2"><label>AMS kimliği<input id="bambu-map-unit" type="number" min="0" max="255" value="'+e(unit)+'" '+(color?'readonly':'')+'></label><label>Yuva kimliği<input id="bambu-map-slot" type="number" min="0" max="255" value="'+e(slot)+'" '+(color?'readonly':'')+'></label></div>'+(color?'<p><i class="bambu-dot" style="display:inline-block;background:'+e(color)+'"></i> '+e(type)+' · '+e(color)+'</p>':'')+'<label>Stoktaki makara<select id="bambu-map-spool"><option value="">Otomatik eşleştirmeyi kullan</option>'+S.fil.filter(f=>!type||W.materialKey(f.material||f.type)===W.materialKey(type)).map(f=>'<option value="'+e(f.id)+'" '+(selected===f.id?'selected':'')+'>'+e([f.brand,f.material||f.type,f.color].filter(Boolean).join(' · '))+' · '+e(f.left)+' g</option>').join('')+'</select></label><p class="about-note">'+e(automatic.reason)+' · Özel eşleşme yalnızca sonraki baskılarda kullanılır.</p>'+button('bambu-map-save','Eşleşmeyi kaydet',p.id,color?'data-slot="'+e(key)+'"':''));
  }
  function bambuRule(p,task){
   const history=p.bambuCloudTelemetry?.history?.find(h=>h.title===task),guess=W.smartProduct(S,history||{title:task}),selected=guess.productId||guess.suggestedProductId;
@@ -135,8 +230,8 @@
   el.dataset.matchedPrinter=data.printerId||'';
   const switching=el.dataset.targetPrinter&&el.dataset.targetPrinter!==String(data.printerId);
   const options=(switching?'<option value="" selected>Bulut yazıcısını seç</option>':'')+(data.devices||[]).map(d=>'<option value="'+e(d.serial)+'" '+(!switching&&d.serial===data.serial?'selected':'')+'>'+e(d.name+' '+d.model)+'</option>').join('');
-  const printers=(S.set.printers||[]).filter(p=>!p.removedAt&&(/bambu|p2s|p1s|p1p|x1c|a1|h2d/i.test(p.name+' '+p.model)||p.bambuCloudTelemetry)).map(p=>'<option value="'+e(p.id)+'" '+(String(p.id)===(el.dataset.targetPrinter||String(data.printerId))?'selected':'')+'>'+e(p.name)+'</option>').join('');
-  body.innerHTML='<p>Hesap bağlı. Bulut yazıcıyı 3–5 dakikada bir kontrol eder.</p>'+(switching&&data.printerId?'<p>Hesapta tek bir aktif eşleşme var. Yeni eşleşme mevcut yazıcının yerini alır.</p>':'')+(data.error&&!switching?'<p>'+e(data.error)+'</p>':'')+'<label>Bambu hesabındaki yazıcı<select id="workshop-cloud-serial">'+options+'</select></label><label>Layer yazıcısı<select id="workshop-cloud-printer">'+printers+'</select></label><div class="row">'+button('cloud-select','Yazıcıyı eşleştir')+(data.printerId&&!switching?button('cloud-refresh','Durumu yenile'):'')+(switching&&data.printerId?'':button('cloud-disconnect','Bağlantıyı kaldır'))+'</div>'+(!switching&&data.lastSuccessAt?'<small>Son kontrol: '+e(new Date(data.lastSuccessAt).toLocaleString('tr-TR'))+'</small>':'');
+  const printers=(S.set.printers||[]).filter(p=>!p.removedAt&&(/bambu|\b(p2s|p1s|p1p|x1c|a1|h2d)\b/i.test(p.name+' '+p.model)||p.bambuCloudTelemetry)).map(p=>'<option value="'+e(p.id)+'" '+(String(p.id)===(el.dataset.targetPrinter||String(data.printerId))?'selected':'')+'>'+e(p.name)+'</option>').join('');
+  body.innerHTML='<p>Hesap bağlı. Bulut yazıcıyı 3–5 dakikada bir kontrol eder.</p>'+(switching&&data.printerId?'<p>Hesapta tek bir aktif eşleşme var. Yeni eşleşme mevcut yazıcının yerini alır.</p>':'')+(data.error&&!switching?'<p>'+e(data.error)+'</p>':'')+'<label>Bambu hesabındaki yazıcı<select id="workshop-cloud-serial">'+options+'</select></label><label>Atölye yazıcısı<select id="workshop-cloud-printer">'+printers+'</select></label><div class="row">'+button('cloud-select','Yazıcıyı eşleştir')+(data.printerId&&!switching?button('cloud-refresh','Durumu yenile'):'')+(switching&&data.printerId?'':button('cloud-disconnect','Bağlantıyı kaldır'))+'</div>'+(!switching&&data.lastSuccessAt?'<small>Son kontrol: '+e(new Date(data.lastSuccessAt).toLocaleString('tr-TR'))+'</small>':'');
  }
  async function cloudAccount(printerId){const el=modal('Bambu Cloud','<div id="workshop-cloud-body"><p>Bağlantı kontrol ediliyor…</p></div>');if(!el)return;el.dataset.targetPrinter=printerId||'';try{drawCloudAccount(el,await window.layerBambuCloud('status'))}catch(error){drawCloudAccount(el,{});el.querySelector('#workshop-cloud-message').textContent=error.message}}
  async function cloudAction(action,b){
@@ -156,7 +251,7 @@
    if(action==='cloud-disconnect'&&!confirm('Bambu bulut bağlantısı kaldırılsın mı?'))return;
    const args=action==='cloud-select'?{serial:document.getElementById('workshop-cloud-serial').value,printerId:document.getElementById('workshop-cloud-printer').value}:{};
    if(action==='cloud-select'){
-    if(!args.serial||!args.printerId)throw Error('Bulut yazıcısını ve Layer yazıcısını seç.');
+    if(!args.serial||!args.printerId)throw Error('Bulut yazıcısını ve Atölye yazıcısını seç.');
     if(el.dataset.matchedPrinter&&el.dataset.matchedPrinter!==args.printerId&&!confirm('Bulut takibi önceki yazıcıdan seçilen yazıcıya taşınsın mı?'))return;
     el.dataset.targetPrinter=args.printerId;
    }
@@ -208,7 +303,7 @@
  }
  function printProfile(p){
   const input=(key,label,step='any',max='')=>'<label>'+label+'<input type="number" min="0" step="'+step+'" '+(max?'max="'+max+'"':'')+' data-f="'+key+'" value="'+e(p[key]??'')+'"></label>';
-  return '<details class="settings-fold"><summary>Baskı ayarları (isteğe bağlı)</summary><div class="g2">'+input('layerHeight','Katman yüksekliği (mm)','0.01')+input('infill','Doluluk (%)','1','100')+input('nozzleTemp','Nozul sıcaklığı (°C)','1','400')+input('bedTemp','Tabla sıcaklığı (°C)','1','200')+'</div><label>Baskı profili / not<textarea data-f="printNotes" rows="3">'+e(p.printNotes||'')+'</textarea></label></details>';
+  return '<details class="settings-fold"><summary>Baskı ayarları (isteğe bağlı)</summary><div class="g2">'+input('layerHeight','Katman yüksekliği (mm)','0.01')+input('infill','Doluluk (%)','1','100')+input('nozzleTemp','Nozul sıcaklığı (°C)','1','400')+input('bedTemp','Tabla sıcaklığı (°C)','1','200')+'</div></details>';
  }
  function productArchive(p){
   const modelFiles=(S.modelFiles||[]).filter(f=>f.productId===p.id&&!f.archivedAt),production=S.production.filter(x=>x.productId===p.id);
@@ -228,10 +323,10 @@
  function scan(){modal('QR stok kodu','<label>Kodu gir<input id="workshop-code" placeholder="LAYER:..."></label><div class="row">'+button('scan-code','Kodu aç')+button('camera','Kamera aç')+'</div><label>QR fotoğrafı seç / çek<input id="workshop-qr-file" type="file" accept="image/*" capture="environment"></label><video id="workshop-video" autoplay playsinline hidden></video>')}
  function decodeImage(source){const c=document.createElement('canvas'),width=source.videoWidth||source.naturalWidth,height=source.videoHeight||source.naturalHeight;if(!width||!height)return null;const scale=Math.min(1,1200/Math.max(width,height));c.width=Math.round(width*scale);c.height=Math.round(height*scale);const context=c.getContext('2d',{willReadFrequently:true});context.drawImage(source,0,0,c.width,c.height);const data=context.getImageData(0,0,c.width,c.height);return window.LayerQR.decode(data.data,c.width,c.height)}
  async function camera(){if(!navigator.mediaDevices?.getUserMedia)throw Error('Kamera açılamıyor; QR fotoğrafını seçebilirsin');const video=document.getElementById('workshop-video');stopCamera();const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});if(!video?.isConnected){stream.getTracks().forEach(t=>t.stop());return}scanStream=stream;video.srcObject=stream;video.hidden=false;await video.play();scanTick=setInterval(()=>{try{if(!video.isConnected){stopCamera();return}const code=decodeImage(video);if(code){openStock(code)}}catch(error){stopCamera();toast(error.message)}},350)}
- function setupHelp(){modal('Bambu Lab bağlantısı','<p>Yazıcı farklı bir yerdeyse bağlantı programı o ağda çalıştırılır. Layer web ve telefon sürümleri durumları buluttan alır.</p><ol><li>Yazıcının bağlı olduğu ağdaki Windows bilgisayara kurulum paketini indir.</li><li>ZIP dosyasını aç, Node.js 24 yüklü bilgisayarda <code>bambu-setup.cmd</code> dosyasını çalıştır.</li><li>Layer hesabına giriş yap. Bambu Studio içinde kayıtlı yazıcı varsa erişim kodu yerel olarak alınabilir; aksi halde IP, seri numarası ve LAN kodunu gir.</li><li><code>bambu-start.cmd</code> ile izlemeyi başlat. Yazıcıyla aynı ağdaki bilgisayar veya yerel sunucu açık kalmalı.</li></ol><a class="sm" href="https://nfurkankaya.github.io/Layer-Envanter-Takip/bridge/layer-bambu-bridge.cjs" download>Bağlantı programını indir</a> <a class="sm" href="https://nfurkankaya.github.io/Layer-Envanter-Takip/bridge/layer-bambu-kurulum.zip" download>Windows kurulum paketi</a><p><a href="https://github.com/bambulab/BambuStudio/wiki/Command-Line-Usage" target="_blank" rel="noopener">Bambu Studio belgeleri</a></p><p class="about-note">Yazıcının firmware sürümünün yerel telemetriye izin vermesi gerekir. Gerekirse yazıcı ayarlarından LAN erişimini aç. Yazıcıya hareket veya baskı başlatma komutu gönderilmez.</p>')}
+ function setupHelp(){modal('Bambu Lab bağlantısı','<p>Yazıcı farklı bir yerdeyse bağlantı programı o ağda çalıştırılır. Yazıcı Atölyem web ve telefon sürümleri durumları buluttan alır.</p><ol><li>Yazıcının bağlı olduğu ağdaki Windows bilgisayara kurulum paketini indir.</li><li>ZIP dosyasını aç, Node.js 24 yüklü bilgisayarda <code>bambu-setup.cmd</code> dosyasını çalıştır.</li><li>Yazıcı Atölyem hesabına giriş yap. Bambu Studio içinde kayıtlı yazıcı varsa erişim kodu yerel olarak alınabilir; aksi halde IP, seri numarası ve LAN kodunu gir.</li><li><code>bambu-start.cmd</code> ile izlemeyi başlat. Yazıcıyla aynı ağdaki bilgisayar veya yerel sunucu açık kalmalı.</li></ol><a class="sm" href="https://nfurkankaya.github.io/Layer-Envanter-Takip/bridge/layer-bambu-bridge.cjs" download>Bağlantı programını indir</a> <a class="sm" href="https://nfurkankaya.github.io/Layer-Envanter-Takip/bridge/layer-bambu-kurulum.zip" download>Windows kurulum paketi</a><p><a href="https://github.com/bambulab/BambuStudio/wiki/Command-Line-Usage" target="_blank" rel="noopener">Bambu Studio belgeleri</a></p><p class="about-note">Yazıcının firmware sürümünün yerel telemetriye izin vermesi gerekir. Gerekirse yazıcı ayarlarından LAN erişimini aç. Yazıcıya hareket veya baskı başlatma komutu gönderilmez.</p>')}
  function notifications(){
   const push=window.LayerPush,supported=push?.supported(),on=push?.enabled();
-  return section('Telefon bildirimleri',supported?'<p class="about-note">Makara eşleşmediğinde, yazıcı uyarılarında, kritik stok ve sipariş değişikliklerinde telefonuna bildirim gelir. Makara bildirimine dokunarak gramajı stoktan düşebilirsin.</p>'+button(on?'push-disable':'push-enable',on?'Telefon bildirimlerini kapat':'Telefon bildirimlerini aç')+(on?button('push-enable','Aboneliği yenile'):''):'<p class="about-note">Kapalıyken bildirim almak için Layer web sürümünü telefon tarayıcısında aç, ana ekrana ekle ve bu bölümden bildirimlere izin ver.</p><a class="sm" href="https://nfurkankaya.github.io/Layer-Envanter-Takip/" target="_blank" rel="noopener">Web sürümünü aç</a>')+section('Uygulama içi bildirimler','<p class="about-note">Kritik stok ve tamamlanan işlemler uygulamayı kullanırken gösterilir.</p>'+button('notifications',localStorage.getItem('layer-notifications')==='1'?'Bildirimleri kapat':'Bildirimleri aç'));
+  return section('Telefon bildirimleri',supported?'<p class="about-note">Makara eşleşmediğinde, yazıcı uyarılarında, kritik stok ve sipariş değişikliklerinde telefonuna bildirim gelir. Makara bildirimine dokunarak gramajı stoktan düşebilirsin.</p>'+button(on?'push-disable':'push-enable',on?'Telefon bildirimlerini kapat':'Telefon bildirimlerini aç')+(on?button('push-enable','Aboneliği yenile'):''):'<p class="about-note">Kapalıyken bildirim almak için Yazıcı Atölyem web sürümünü telefon tarayıcısında aç, ana ekrana ekle ve bu bölümden bildirimlere izin ver.</p><a class="sm" href="https://nfurkankaya.github.io/Layer-Envanter-Takip/" target="_blank" rel="noopener">Web sürümünü aç</a>')+section('Uygulama içi bildirimler','<p class="about-note">Kritik stok ve tamamlanan işlemler uygulamayı kullanırken gösterilir.</p>'+button('notifications',localStorage.getItem('layer-notifications')==='1'?'Bildirimleri kapat':'Bildirimleri aç'));
  }
  function notify(){
   if(!document.body.classList.contains('cloud-ready')||localStorage.getItem('layer-notifications')!=='1')return;
@@ -249,7 +344,7 @@
  document.addEventListener('submit',event=>{if(event.target.id!=='workshop-adjust')return;event.preventDefault();const form=event.target,f=new FormData(form),delta=Number(f.get('qty'))*(f.get('direction')==='out'?-1:1);try{const item=S[form.dataset.kind]?.find(x=>x.id===form.dataset.id);const snapshot=item?{...item}:null;W.adjustStock(S,form.dataset.kind,form.dataset.id,delta);if(!save()){Object.assign(item,snapshot);return}close();render();toast('Stok güncellendi')}catch(error){toast(error.message)}});
  document.addEventListener('change',async event=>{if(event.target.id!=='workshop-qr-file'||!event.target.files?.length)return;const url=URL.createObjectURL(event.target.files[0]);try{const img=new Image();img.src=url;await img.decode();const code=decodeImage(img);if(!code)throw Error('QR kodu okunamadı');openStock(code)}catch(error){toast(error.message)}finally{URL.revokeObjectURL(url)}});
  document.addEventListener('click',async event=>{const b=event.target.closest('[data-workshop]');if(!b)return;const a=b.dataset.workshop,id=b.dataset.id;try{
-  if(a==='close')close();else if(a==='spool-inbox')await openSpoolReview();else if(a==='spool-open'){close();await openSpoolReview(id)}else if(a==='spool-confirm')await confirmSpools(b);else if(a==='cloud-account')await cloudAccount(id);else if(a.startsWith('cloud-')){await cloudAction(a,b);bambuStatusAt=0;}else if(a==='bridge-help')setupHelp();else if(a==='bambu-tab'){
+  if(a==='device-add')connectDevice(id);else if(a==='device-stop'){detach(id);paintDevice(id);}else if(a==='device-reload')await pollDevice(id);else if(a==='close')close();else if(a==='spool-inbox')await openSpoolReview();else if(a==='spool-open'){close();await openSpoolReview(id)}else if(a==='spool-confirm')await confirmSpools(b);else if(a==='cloud-account')await cloudAccount(id);else if(a.startsWith('cloud-')){await cloudAction(a,b);bambuStatusAt=0;}else if(a==='bridge-help')setupHelp();else if(a==='bambu-tab'){
    const panel=b.closest('.bambu-panel[data-printer]');
    if(!panel||!bambuTabs.some(([key])=>key===id))return;
    bambuViews.set(panel.dataset.printer,id);

@@ -1,6 +1,6 @@
 {
   "appId": "com.layer.envanter",
-  "appName": "Layer",
+  "appName": "Yazıcı Atölyem",
   "webDir": "www",
   "plugins": {
     "CapacitorUpdater": {

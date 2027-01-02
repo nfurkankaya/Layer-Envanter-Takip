@@ -13,8 +13,9 @@
  function telemetry(p){
   const states={IDLE:'Boşta',RUNNING:'Baskıda',PAUSE:'Duraklatıldı',PREPARE:'Hazırlanıyor',INIT:'Hazırlanıyor',INITING:'Hazırlanıyor',SLICING:'Dilimleniyor',FAILED:'Başarısız',FINISH:'Tamamlandı',OFFLINE:'Çevrimdışı'};
    const recent=(time,limit)=>{const age=Date.now()-Date.parse(time);return age>=-60000&&age<=limit};
-   const lan=recent(p.bambuTelemetry?.reportedAt,120000);
-   const t=(lan?p.bambuTelemetry:p.bambuCloudTelemetry)||{};
+   const local=window.workshopPrinterData?.(p.id)||p.bambuTelemetry;
+   const lan=recent(local?.reportedAt,120000);
+   const t=(lan?local:p.bambuCloudTelemetry)||{};
    const fresh=lan||recent(t.reportedAt,720000);
    const state=fresh?(t.online===false?'OFFLINE':t.state):null;
    const active=['RUNNING','PAUSE','PREPARE'].includes(state);
@@ -141,6 +142,7 @@
    rack.replaceWith(template.content.querySelector('.rack-grid'));
   }
  }
+ window.addEventListener('workshop:telemetry',refreshRack);
  setInterval(refreshRack,30000);
  document.addEventListener('visibilitychange',refreshRack);
  function decorate(page){

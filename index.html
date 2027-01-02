@@ -2,8 +2,8 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<title>Layer · Envanter Takip</title>
-<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="layer.svg"><link rel="apple-touch-icon" href="icons/layer-192.png"><meta name="theme-color" content="#201a16">
+<title>Yazıcı Atölyem</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="layer.svg"><link rel="apple-touch-icon" href="icons/layer-192.png"><meta name="theme-color" content="#16181c"><meta name="apple-mobile-web-app-title" content="Yazıcı Atölyem">
 <meta name="claude:search" content="Mobil uygulama görünümlü ürün envanteri ve satış takibi. Ürünler fotoğraflı kartlar olarak listelenir; maliyet, filament, ek malzeme, stok, kâr, sepet ve irsaliye içerir. Stok takip programı gibi çalışır.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
@@ -44,7 +44,6 @@ label{display:block;color:var(--mut);font-size:13px;margin-bottom:3px}
 .nav button{flex:1;border:0;border-radius:0;background:none;padding:9px 2px 8px;color:var(--mut);font-size:12px;line-height:1.2}
 .nav button i{display:block;font-style:normal;font-size:20px}
 .nav button.on{color:var(--acc);font-weight:600}
-.fab{position:fixed;right:18px;bottom:calc(78px + env(safe-area-inset-bottom,0px));width:56px;height:56px;border-radius:50%;font-size:28px;padding:0;z-index:7;box-shadow:0 4px 14px rgba(0,0,0,.3)}
 .sheet{position:fixed;inset:0;background:var(--bg);z-index:20;overflow:auto;padding-top:env(safe-area-inset-top,0px)}
 .sheet .bar{position:sticky;top:0;background:var(--bg);display:flex;justify-content:space-between;align-items:center;padding:10px 14px;z-index:2;border-bottom:1px solid var(--line)}
 .sheet .body{max-width:560px;margin:0 auto;padding:14px 14px calc(30px + env(safe-area-inset-bottom,0px))}
@@ -182,7 +181,7 @@ const layerOptions={design:["ledger","atelier","monitor"],theme:['system','light
 for(const [key,values] of Object.entries(layerOptions)){
   let value;
   try{value=localStorage.getItem('layer.ui.'+key)}catch{}
-  document.documentElement.dataset[key]=values.includes(value)?value:(key==="theme"?"dark":values[0]);
+  document.documentElement.dataset[key]=values.includes(value)?value:(key==="theme"?"dark":key==="design"?"monitor":values[0]);
 }
 function viewSwitch(key){
   const theme=key==='theme', design=key==='design', labels=design?['Sevkiyat Defteri','Atölye Masası','Üretim Monitörü']:theme?['Sistem','Açık','Koyu']:['Kart','Liste'];
@@ -191,11 +190,14 @@ function viewSwitch(key){
     '<button type="button" data-ui="'+key+'" value="'+v+'" aria-pressed="'+(document.documentElement.dataset[key]===v)+'">'+
     (theme||design?'':'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[i]+'"/></svg>')+labels[i]+'</button>').join('')+'</div>';
 }
+function syncTint(){document.querySelector('meta[name="theme-color"]').content=getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()}
+window.addEventListener('load',syncTint);
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',syncTint);
 document.addEventListener('click',event=>{
   const btn=event.target.closest('button[data-ui]');
   if(!btn)return;
   const key=btn.dataset.ui;
-  document.documentElement.dataset[key]=btn.value;
+  document.documentElement.dataset[key]=btn.value;syncTint();
   try{localStorage.setItem('layer.ui.'+key,btn.value)}catch{}
   for(const b of btn.parentNode.children)b.setAttribute('aria-pressed',String(b===btn));
 });
@@ -207,7 +209,7 @@ document.addEventListener('keydown',event=>{
 <body>
 <div id="cloud-gate" role="dialog" aria-modal="true"></div>
 <aside class="sidebar" id="sidebar" aria-label="Ana menü">
-  <div class="sidebar-brand"><span class="brand-mark"><img src="layer.svg" width="40" height="40" alt=""></span><span class="brand-name">LayerStudio<small>Management · Atölye yönetimi</small></span></div>
+  <div class="sidebar-brand"><span class="brand-mark"><img src="layer.svg" width="40" height="40" alt=""></span><span class="brand-name">Yazıcı Atölyem<small>Atölye yönetimi</small></span></div>
   <button class="sidebar-toggle" data-a="sideToggle" aria-expanded="false" aria-label="Yan menüyü aç veya daralt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menüyü daralt</span></button>
   <nav id="nav" class="side-nav" aria-label="Bölümler"></nav>
   <section class="sidebar-categories"><div class="sidebar-heading">Ürün kategorileri</div><div id="side-categories"></div></section>
@@ -337,7 +339,7 @@ function render(){
   var cn=S.cart.reduce(function(a,l){return a+l.qty},0);
   $('nav').innerHTML=[['prod','📦','Ürünler'],['sell','🛒','Sepet'+(cn?' ('+cn+')':'')],['irs','🧾','İrsaliye'],['sum','📊','Özet'],['set','⚙️','Ayarlar']].map(function(x){
     return '<button data-a="tab" data-v="'+x[0]+'" class="'+(tab===x[0]?'on':'')+'"><i>'+x[1]+'</i>'+x[2]+'</button>'}).join('');
-  $('view').innerHTML=(tab==='prod'?vProd():tab==='sell'?vSell():tab==='irs'?vIrs():tab==='sum'?vSum():vSet())+(tab==='prod'?'<button class="pri fab" data-a="new" aria-label="Ürün ekle">+</button>':'');
+  $('view').innerHTML=(tab==='prod'?vProd():tab==='sell'?vSell():tab==='irs'?vIrs():tab==='sum'?vSum():vSet());
 }
 function gridHtml(list,act){
   return '<div class="grid">'+list.map(function(p){var st=num(p.stock);
@@ -394,6 +396,7 @@ function drawSheet(){
   var h='<div class="sheet"><div class="bar"><button data-a="close">‹ Geri</button><b>'+(isNew?'Yeni ürün':'Ürün')+'</b><button class="pri" data-a="saveP">Kaydet</button></div><div class="body">'+
    productPhotoPicker(d)+
    '<div style="margin-bottom:10px"><label>Ürün adı</label><input data-f="name" value="'+esc(d.name)+'"></div>'+
+   '<details class="product-memo"><summary>Ürün notu<span>'+esc(d.printNotes||'İsteğe bağlı')+'</span></summary><textarea aria-label="Ürün notu" placeholder="Baskı profili, renk veya ürünle ilgili bir not…" data-f="printNotes" rows="2">'+esc(d.printNotes||'')+'</textarea></details>'+
    '<div class="g2"><div><label>Tür</label><select data-f="type"><option value="uretim"'+(d.type==='uretim'?' selected':'')+'>Kendi üretimim</option><option value="alis"'+(d.type==='alis'?' selected':'')+'>Satın aldım</option></select></div>'+
    '<div><label>Elimdeki adet</label><input type="number" min="0" data-f="stock" value="'+esc(d.stock)+'"></div>'+
    '<div><label>Satış fiyatı (₺)</label><input type="number" step="0.01" data-f="price" value="'+esc(d.price)+'"></div>';
@@ -473,8 +476,8 @@ document.addEventListener('input',function(ev){
   var t=ev.target;
   if(t.dataset.s){S.set[t.dataset.s]=t.value;save()}
   else if(t.dataset.pr){S.set.printers[+t.dataset.i][t.dataset.pr]=t.value;save()}
-  else if(t.id==='srch'){q=t.value;$('view').innerHTML=vProd()+'<button class="pri fab" data-a="new" aria-label="Ürün ekle">+</button>'}
-  else if(t.dataset.f&&draft){draft[t.dataset.f]=t.value;$('calc').innerHTML=calcHtml()}
+  else if(t.id==='srch'){q=t.value;$('view').innerHTML=vProd()}
+  else if(t.dataset.f&&draft){draft[t.dataset.f]=t.value;if(t.dataset.f==='printNotes'){t.closest('.product-memo').querySelector('summary span').textContent=t.value||'İsteğe bağlı';return;}$('calc').innerHTML=calcHtml()}
   else if(t.dataset.x&&draft){draft.extras[+t.dataset.i][t.dataset.x]=t.value;$('calc').innerHTML=calcHtml()}
   else if(t.id==='cust')custName=t.value;
 });
@@ -537,7 +540,7 @@ function render(){
   var cn=S.cart.reduce(function(a,l){return a+l.qty},0);
   $('nav').innerHTML=[['prod','📦','Ürünler'],['sell','🛒','Sepet'+(cn?' ('+cn+')':'')],['irs','🧾','İrsaliye'],['fil','🧵','Filament'],['prn','🖨️','Yazıcı'],['sum','📊','Özet']].map(function(x){return '<button data-a="tab" data-v="'+x[0]+'" class="'+(tab===x[0]?'on':'')+'"><i>'+x[1]+'</i>'+x[2]+'</button>'}).join('');
   var V={prod:vProd,sell:vSell,irs:vIrs,fil:vFil,prn:vPrn,sum:vSum};
-  $('view').innerHTML=V[tab]()+(tab==='prod'?'<button class="pri fab" data-a="new" aria-label="Ürün ekle">+</button>':'');
+  $('view').innerHTML=V[tab]();
 }
 function gridHtml(list,act){
   if(act==='edit'){
@@ -584,6 +587,7 @@ function drawSheet(){
   var h='<div class="sheet"><div class="bar"><button data-a="close">‹ Geri</button><b>'+(isNew?'Yeni ürün':'Ürün')+'</b><button class="pri" data-a="saveP">Kaydet</button></div><div class="body">'+
    productPhotoPicker(d)+
    '<div style="margin-bottom:10px"><label>Ürün adı</label><input data-f="name" value="'+esc(d.name)+'"></div>'+
+   '<details class="product-memo"><summary>Ürün notu<span>'+esc(d.printNotes||'İsteğe bağlı')+'</span></summary><textarea aria-label="Ürün notu" placeholder="Baskı profili, renk veya ürünle ilgili bir not…" data-f="printNotes" rows="2">'+esc(d.printNotes||'')+'</textarea></details>'+
    '<div class="g2"><div><label>Tür</label><select data-f="type"><option value="uretim"'+(d.type==='uretim'?' selected':'')+'>Kendi üretimim</option><option value="alis"'+(d.type==='alis'?' selected':'')+'>Satın aldım</option></select></div>'+F('Elimdeki adet','stock')+'</div>';
   if(d.type==='uretim'){
     h+='<h2>Üretim maliyeti</h2><label>Hızlı malzeme seçimi (₺/kg)</label><div class="chips">'+[['PLA',500],['PETG',600],['ABS',550],['TPU',750],['Reçine',900]].map(function(x){return '<button class="sm" data-a="chip" data-n="'+x[0]+'" data-v="'+x[1]+'">'+x[0]+' ~'+x[1]+'₺</button>'}).join('')+'</div>'+
@@ -682,7 +686,7 @@ function render(){
   $('side-categories').innerHTML=cats.map(function(c){var count=S.products.filter(function(p){return c==='all'||(c==='Kategorisiz'?!p.cat:pcat(p)===c)}).length;return '<button class="category-option '+(cf===c?'on':'')+'" data-a="cpick" data-v="'+esc(c)+'"><span>'+(c==='all'?'Tümü':esc(c))+'</span><span>'+count+'</span></button>'}).join('');
   $('sidebar-bottom').innerHTML='<button data-cloud-signout title="Çıkış yap">'+iconSvg('logout')+'<span>Çıkış yap</span></button>';
   var V={prod:vProd,sell:vSell,irs:vIrs,fil:vFil,prn:vPrn,sum:vSum};
-  $('view').innerHTML=V[tab]()+(tab==='prod'?'<button class="pri fab" data-a="new" aria-label="Ürün ekle">+</button>':'');
+  $('view').innerHTML=V[tab]();
 }
 function pcat(p){return p.cat||'Kategorisiz'}
 function vProd(){
@@ -695,7 +699,7 @@ function vProd(){
   });
   var bar='<div class="row sp" style="margin-top:6px"><button class="sm" data-x="categories">'+iconSvg('filter')+' Kategoriler</button><small style="color:var(--mut)">'+(cf==='all'?'Tümü':esc(cf))+' · '+l.length+' ürün</small>'+''+viewSwitch('prod')+'</div>';
   var controls='<div class="product-filters"><label>Stok durumu<select id="product-stock-filter">'+opt([['','Tüm ürünler'],['low','Kritik stok'],['out','Stokta yok'],['available','Stokta var']],window.productStockFilter||'')+'</select></label><label>Sıralama<select id="product-sort">'+opt([['default','Varsayılan'],['az','Ad (A–Z)'],['za','Ad (Z–A)'],['stock-up','Stok (azdan çoğa)'],['stock-down','Stok (çoktan aza)'],['price-up','Fiyat (düşükten yükseğe)'],['price-down','Fiyat (yüksekten düşüğe)']],window.productSort||'default')+'</select></label></div>';
-  return '<div>'+bar+controls+(!S.products.length?'<div class="empty">Henüz ürün yok.<br>Sağ alttaki + ile ilk ürününü ekle.</div>':l.length?gridHtml(l,'edit'):'<div class="empty">Eşleşen ürün yok.</div>')+'</div>';
+  return '<div>'+bar+controls+(!S.products.length?'<div class="empty">Henüz ürün yok.<br>Üstteki Ürün ekle düğmesiyle başlayabilirsin.</div>':l.length?gridHtml(l,'edit'):'<div class="empty">Eşleşen ürün yok.</div>')+'</div>';
 }
 /* ---- sepetler ---- */
 function bTot(b){var t=0,p=0;b.lines.forEach(function(l){var x=byId(l.id);if(!x)return;t+=l.qty*num(l.price);p+=l.qty*(net(x,l.price)-cost(x))});return [t,p]}
@@ -760,6 +764,7 @@ function drawSheet(){
   var h='<div class="sheet"><div class="bar"><button data-a="close">‹ Geri</button><b>'+(isNew?'Yeni ürün':'Ürün')+'</b><button class="pri" data-a="saveP">Kaydet</button></div><div class="body">'+
    productPhotoPicker(d)+
    '<div style="margin-bottom:10px"><label>Ürün adı</label><input data-f="name" value="'+esc(d.name)+'"></div>'+
+   '<details class="product-memo"><summary>Ürün notu<span>'+esc(d.printNotes||'İsteğe bağlı')+'</span></summary><textarea aria-label="Ürün notu" placeholder="Baskı profili, renk veya ürünle ilgili bir not…" data-f="printNotes" rows="2">'+esc(d.printNotes||'')+'</textarea></details>'+
    '<div class="g2"><div><label>Kategori</label><select data-f="cat">'+opt([['','Kategori seç']].concat(CATS.map(function(c){return [c,c]})),d.cat||'')+'</select></div><div><label>Tür</label><select data-f="type"><option value="uretim"'+(d.type==='uretim'?' selected':'')+'>Kendi üretimim</option><option value="alis"'+(d.type==='alis'?' selected':'')+'>Satın aldım</option></select></div>'+F('Elimdeki adet','stock')+'</div>';
   if(d.type==='uretim'){
     h+='<h2>Filamentler</h2><div class="product-fil-head"><span></span><span>Marka / renk</span><span>Gram</span><span>₺/kg</span><span></span></div>'+d.fils.map(filamentRow).join('')+'<button type="button" class="sm product-fil-add" data-a="fil-row-add">+ Filament ekle</button>'+
@@ -813,7 +818,7 @@ function vSum(){
   return h;
 }
 function vAbout(){
-  return '<section class="box"><h2>Görünüm</h2><h3>Panel tasarımı</h3>'+viewSwitch('design')+'<h3>Tema</h3>'+viewSwitch('theme')+'</section>'+
+  return '<section class="box panel-looks"><h2>Görünüm</h2><h3>Panel tasarımı</h3>'+viewSwitch('design')+'<h3>Tema</h3>'+viewSwitch('theme')+'</section>'+
     '<section class="box bkp-card"><h2>Veri yedekleme ve geri yükleme</h2>'+
     '<details class="settings-fold"><summary>Yedek indir</summary><p class="about-note">Fotoğraflar dahil taşınabilir JSON yedeği.</p><div class="row"><button class="pri" data-x="backup-export">JSON yedeğini indir</button><button class="sm" data-x="backup">Şimdi bulut yedeği al</button></div></details>'+
     '<details class="settings-fold"><summary>Yedek yükle</summary><p class="about-note">Geri yükleme öncesi kurtarma yedeği oluşturulur.</p><label class="sm">JSON dosyası seç<input type="file" accept="application/json" data-xfile="restore"></label></details>'+
@@ -889,7 +894,7 @@ render();
       var now=new Date(),photos=arr(data.products).filter(function(p){return p&&typeof p.photo==='string'&&p.photo.indexOf('data:image')===0}).length;
       var out={
         meta:{
-          app:'Layer Envanter Takip',appDescription:'Atölye envanter ve satış takip',
+          app:'Yazıcı Atölyem',appDescription:'Atölye envanter ve satış takip',
           backupFormat:'layer-envanter-yedek',schemaVersion:1,storageKey:KEY,
           exportedAt:now.toISOString(),exportedAtLocal:now.toLocaleString('tr-TR'),
           rawLength:raw.length,rawSha256:h,
@@ -1034,17 +1039,17 @@ input,select{min-height:42px;border-radius:var(--radius-sm);background:var(--car
 @media(max-width:420px){.dashboard-kpi{min-height:96px;padding:11px}.dashboard-kpi small{font-size:11px}.dashboard-finance>div{gap:4px;padding:10px}.filament-overview{gap:8px}.filament-overview>article{min-height:92px;padding:12px}.filament-overview b{font-size:21px}.filament-toolbar{align-items:stretch;flex-direction:column;gap:7px}.filament-search{max-width:none}.spool-card{padding:13px}.spool-actions{grid-template-columns:1fr 1fr}.spool-actions button:last-child{grid-column:1/-1}.purchase-forecast{grid-template-columns:1fr}.purchase-forecast>strong{grid-column:auto;grid-row:auto}.grid3{grid-template-columns:minmax(0,1fr)}}
 </style>
 <link rel="stylesheet" href="studio.css?v=8">
-<link rel="stylesheet" href="management.css?v=15">
+<link rel="stylesheet" href="management.css?v=16">
 <script src="management-model.js?v=3"></script>
-<script src="management-ui.js?v=5"></script>
+<script src="management-ui.js?v=6"></script>
 <script src="crm.js?v=3"></script>
 <script src="erp-domain.js?v=3"></script>
 <script src="erp-planning.js?v=6"></script>
 <script src="erp-operations.js?v=3"></script>
 <script src="workshop-model.js?v=6"></script>
 <script src="workshop-qr.js?v=1"></script>
-<script src="workshop-ui.js?v=10"></script>
-<script src="features.js?v=33"></script>
+<script src="workshop-ui.js?v=11"></script>
+<script src="features.js?v=34"></script>
 <script>
 window.layerCanApplyUpdate=function(manual=false){
   if(document.hidden||typeof window.layerHasUnsyncedChanges!=='function'||window.layerHasUnsyncedChanges())return false;
@@ -1059,7 +1064,7 @@ window.layerCanApplyUpdate=function(manual=false){
 <script src="supabase-config.js"></script>
 <script src="sync-model.js?v=3"></script>
 <script src="sync-storage.js?v=2"></script>
-<script src="cloud-v2.js?v=10"></script>
+<script src="cloud-v2.js?v=11"></script>
 <script src="push-client.js?v=3"></script>
 <script>
 if('serviceWorker' in navigator&&location.protocol==='https:'&&!window.Capacitor?.isNativePlatform()){

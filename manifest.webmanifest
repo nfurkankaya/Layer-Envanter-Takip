@@ -1,12 +1,12 @@
 {
-  "name": "Layer Envanter Takip",
-  "short_name": "Layer",
+  "name": "Yazıcı Atölyem",
+  "short_name": "Yazıcı Atölyem",
   "lang": "tr",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#201a16",
-  "theme_color": "#201a16",
+  "background_color": "#16181c",
+  "theme_color": "#16181c",
   "icons": [
     {
       "src": "icons/layer-192.png",
