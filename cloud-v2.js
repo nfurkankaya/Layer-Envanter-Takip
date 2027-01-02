@@ -70,7 +70,7 @@
   if(!verifiedOnline){
    base=copy(saved.base);S=copy(saved.desired);transaction=saved.transaction;blocked=!!saved.blocked;
    model.normalize(S);window.normalizeAppData?.();cache();
-   $('cloud-gate').hidden=true;document.body.classList.add('cloud-ready');render();
+   $('cloud-gate').hidden=true;document.body.classList.add('cloud-ready');render();window.dispatchEvent(new CustomEvent('workshop:owner',{detail:id}));
    if(blocked)conflict(Error('Önceki oturumdan kalan işlem inceleme bekliyor.'));else if(dirty())say('Çevrimdışı · Değişiklikler bu cihazda bekliyor.',true,'connection');else say('Çevrimdışı kayıtlar açıldı.');
    return;
   }
@@ -82,7 +82,7 @@
   window.normalizeAppData?.();
   if(blocked)conflict(Error('Önceki oturumdan kalan işlem inceleme bekliyor.'));else await flush();
   if(!dirty()&&!blocked){const backup=await call('layer_backup',{p_action:'daily',p_id:crypto.randomUUID(),p_label:'Otomatik günlük yedek'});S.backups=copy(backup.payload.backups);base.backups=copy(S.backups);await persist();}
-  $('cloud-gate').hidden=true;document.body.classList.add('cloud-ready');render();realtime();
+  $('cloud-gate').hidden=true;document.body.classList.add('cloud-ready');render();window.dispatchEvent(new CustomEvent('workshop:owner',{detail:id}));realtime();
  }
  async function start(){
   gate('Atölye açılıyor…','');const response=await db.auth.getSession();if(response.error)throw response.error;if(response.data.session)return workspace(response.data.session);

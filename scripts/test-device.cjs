@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const src=fs.readFileSync('workshop-ui.js','utf8');
 const adapter=src.slice(src.indexOf('const protocols='),src.indexOf(' function detach('));
 function fixture(fetch){
- return vm.runInNewContext(adapter+';({deviceReading,deviceUrl,readDevice})',{URL,fetch,AbortController,setTimeout,clearTimeout});
+ return vm.runInNewContext(adapter+';({deviceReading,deviceUrl,readDevice})',{URL,fetch,AbortController,setTimeout,clearTimeout,window:{addEventListener(){}}});
 }
 test('Three printer status formats preserve missing values and units',()=>{
  const {deviceReading:read}=fixture();

@@ -18,8 +18,8 @@ async function upstream(path:string, token="", body?:unknown){
  if(value?.code!=null&&![0,"0",200,"200","success","ok"].includes(typeof value.code==="string"?value.code.toLowerCase():value.code))throw new UpstreamError(400,false);
  return value;
 }
-async function rpc(name:string,args:any){const {data,error}=await db.rpc(name,args);if(error)throw Error("Layer bulut işlemi tamamlanamadı.");return data;}
-const account=(user:string,action:string,data:any={})=>rpc("layer_bambu_account",{p_user:user,p_action:action,p_data:data});
+async function rpc(name:string,args:any){const {data,error}=await db.rpc(name,args);if(error){console.warn("RPC",name,error.code);throw Error("RPC "+name+" ("+error.code+")");}return data;}
+const account=(user:string,action:string,data:any={})=>rpc("layer_bambu_fleet",{p_user:user,p_action:action,p_data:data});
 async function detailSnapshot(row:any){
  try{
   const preference=await upstream("/v1/design-user-service/my/preference",row.token);
@@ -47,16 +47,38 @@ async function poll(row:any){
  const result=(status:string,error:string,interval:number)=>rpc("layer_bambu_result",{p_user:row.userId,p_generation:row.generation,p_status:status,p_error:error,p_interval:interval});
  try{
   const devices=W.cloudDevices(await upstream("/v1/iot-service/api/user/bind",row.token));
-  const device=devices.find((d:any)=>d.serial===row.serial);
-  if(!device){await result("needs_login","Eşleştirilen yazıcı hesapta bulunamadı.",5);return;}
-  let print=null;
-  if(device.online!==false)try{
+  const links=await account(row.userId,"sync",{generation:row.generation,devices});
+  let prints:any[]=[];
+  if(links.length&&devices.some((d:any)=>d.online!==false))try{
    const data=await upstream("/v1/iot-service/api/user/print",row.token);
    const list=Array.isArray(data)?data:data?.devices||data?.data||[];
-   if(Array.isArray(list))print=list.find((p:any)=>String(p.dev_id)===row.serial);
-  }catch(e){if(!(e instanceof UpstreamError)||e.limited||![403,404].includes(e.status))throw e;}
+   if(Array.isArray(list))prints=list;
+  }catch(e){if(e instanceof UpstreamError&&(e.limited||e.status===401))throw e;}
+  const start=Date.now();
+  let count=0;
+  // Serialize inventory commits. The next device re-reads the workspace after the previous one.
+  for(const link of links){
+   if(Date.now()-start>65000)break;
+   const device=devices.find((d:any)=>d.serial===link.serial);
+   const print=prints.find((p:any)=>String(p.dev_id)===link.serial);
+   await pollDevice({...row,...link},device,print);
+   count++;
+  }
+  await result("connected","",count<links.length?2:3);
+ }catch(e){
+  const err=e instanceof UpstreamError?e:null;
+  await result(err?.limited?"limited":err?.status===401?"needs_login":"error",err?.message||"Hesap cihaz listesi veya bulut kontrolü alınamadı.",err?.limited?30:5);
+ }
+}
+async function pollDevice(row:any,device:any,print:any){
+ const result=(status:string,error:string,interval:number)=>account(row.userId,"outcome",{generation:row.generation,status,error,interval});
+ let phase="Durum";
+ try{
+  if(!device){await result("missing","Bu yazıcı Bambu hesabında görünmüyor.",5);return;}
+  phase="Atölye verileri";
   const report=W.cloudReport(device,print,new Date().toISOString());
-  const base=S.normalize((await rpc("layer_bambu_workspace",{p_user:row.userId,p_generation:row.generation})).payload);
+  const workspace=await rpc("layer_bambu_workspace",{p_user:row.userId,p_generation:row.generation});
+  const base=S.normalize(workspace.payload);
   const next=S.clone(base);
   const printer=next.set.printers.find((p:any)=>p.id===row.printerId&&!p.removedAt);
   if(!printer)throw Error("Layer yazıcısı bulunamadı.");
@@ -104,13 +126,18 @@ async function poll(row:any){
     if(brands.length===1)material.brand=brands[0];
    }
   }
+  phase="Baskı verisi";
   W.applyCloudTasks(next,row.printerId,row.serial,report,tasks,D);
   report.review=W.cloudAutomatic(next,printer,report.history,D,report.autoStartedAt);
   report.consumptionReview=W.cloudConsumeOnly(next,printer,report.history,report.filamentAutoStartedAt);
+  phase="Yazıcı kaydı";
   const changes=S.diff(base,next);
-  if(changes.length)await rpc("layer_bambu_commit_v2",{p_user:row.userId,p_generation:row.generation,p_id:crypto.randomUUID(),p_changes:changes,p_config:{rules:printer.bambuRules??null,spools:printer.bambuSpoolMap??null,mappedAt:printer.bambuSpoolMappedAt??null,...(changes.some((c:any)=>c.kind==="production"&&c.action==="create"||c.kind==="fil")?{inventory:W.cloudInventoryIdentity(base)}:{})}});
-  await result("connected","",device.online===false?5:3);
- }catch(e){const err=e instanceof UpstreamError?e:null;const reason=err?.message||(e instanceof DOMException&&e.name==="TimeoutError"?"Bambu sunucusundan yanıt alınamadı; istek zaman aşımı.":"Bulut kontrolü veya Layer kaydı tamamlanamadı; sonraki kontrolde yeniden denenecek.");await result(err?.limited?"limited":err?.status===401?"needs_login":"error",reason,err?.limited?30:5);}
+  if(changes.length)await rpc("layer_bambu_commit_v2",{p_user:row.userId,p_generation:row.generation,p_id:crypto.randomUUID(),p_changes:changes,p_config:{rules:printer.bambuRules??null,spools:printer.bambuSpoolMap??null,mappedAt:printer.bambuSpoolMappedAt??null,...(changes.some((c:any)=>c.kind==="production"&&c.action==="create"||c.kind==="fil")?{inventory:workspace.inventorySnapshot??W.cloudInventoryIdentity(base)}:{})}});
+  await result("connected","",3);
+ }catch(e){
+  if(e instanceof UpstreamError&&(e.limited||e.status===401))throw e;
+  await result("error",phase+" alınamadı. "+(e instanceof Error&&e.message.startsWith("RPC ")?e.message:"Tekrar denenecek."),3);
+ }
 }
 Deno.serve(async(req)=>{
  const origin=req.headers.get("origin")||"";
@@ -147,7 +174,7 @@ Deno.serve(async(req)=>{
    const expiresAt=Number.isFinite(lifetime)&&lifetime>0?new Date(Date.now()+Math.min(lifetime,31536000)*1000).toISOString():null;
    return out(200,await account(user.id,"connect",{email:data.email,token,devices,expiresAt}));
   }
-  if(["status","select","disconnect","refresh"].includes(action))return out(200,await account(user.id,action,{serial:data.serial,printerId:data.printerId}));
+  if(["status","select","disconnect","refresh","unlink","wait","stop-wait"].includes(action))return out(200,await account(user.id,action,{serial:data.serial,printerId:data.printerId}));
   return out(400,{error:"Geçersiz işlem."});
  }catch(e){return out(400,{error:e instanceof UpstreamError?e.message:"Bulut işlemi tamamlanamadı. Lütfen tekrar dene."});}
 });

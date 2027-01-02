@@ -55,13 +55,60 @@
  }
  const bambuViews=new Map();
  const bambuTabs=[['monitor','Baskı durumu'],['ams','AMS ve makaralar'],['history','Baskı geçmişi'],['rules','Otomatik üretim'],['connection','Bağlantı']];
- // Optional browser connections. Credentials never become part of S, backups or URL parameters.
+ // Optional browser connections. Credentials stay out of S, backups and URL parameters.
  const protocols={
   moon:['Klipper / Moonraker','printer/objects/query?print_stats&virtual_sdcard&extruder&heater_bed'],
   octo:['OctoPrint','api/job'],
   prusa:['PrusaLink v1','api/v1/status']
  };
  const connections=new Map();
+ // Local HTTPS printers: persist only on the signed-in device, separate from backups.
+ let deviceOwner=null,deviceEpoch=0;
+ function linkStore(){
+  return new Promise((resolve,reject)=>{
+   const req=indexedDB.open('workshop-printer-links',1);
+   req.onupgradeneeded=()=>req.result.createObjectStore('links');
+   req.onsuccess=()=>resolve(req.result);
+   req.onerror=()=>reject(req.error);
+  });
+ }
+ async function linkIO(owner,id,op,value){
+  const db=await linkStore();
+  try{return await new Promise((resolve,reject)=>{
+   const tx=db.transaction('links',op==='read'?'readonly':'readwrite'),store=tx.objectStore('links');
+   const key=[owner,String(id)];
+   const request=op==='read'?store.get(key):op==='save'?store.put(value,key):store.delete(key);
+   tx.oncomplete=()=>resolve(request.result);tx.onabort=()=>reject(tx.error);tx.onerror=()=>reject(tx.error);
+  });}finally{db.close();}
+ }
+ const context=(owner,id)=>new TextEncoder().encode(JSON.stringify([owner,String(id)]));
+ async function rememberLink(owner,id,link){
+  const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const value=new TextEncoder().encode(JSON.stringify([link.kind,link.address,link.key]));
+  const bytes=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:context(owner,id)},key,value);
+  await linkIO(owner,id,'save',{key,iv,bytes});
+ }
+ const restoring=new Set();
+ async function restoreDevices(){
+  const owner=deviceOwner,epoch=deviceEpoch;
+  if(!owner||!document.body.classList.contains('cloud-ready'))return;
+  for(const p of S.set.printers){
+   const id=String(p.id);
+   if(p.removedAt||connections.has(id)||restoring.has(id))continue;
+   restoring.add(id);
+   try{
+    const item=await linkIO(owner,id,'read');if(!item)continue;
+    const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:item.iv,additionalData:context(owner,id)},item.key,item.bytes);
+    const [kind,address,key]=JSON.parse(new TextDecoder().decode(raw));
+    if(epoch!==deviceEpoch||connections.has(id))return;
+    connections.set(id,{kind,address,key,url:deviceUrl(address,kind)});paintDevice(id);void pollDevice(id);
+   }catch{if(epoch===deviceEpoch)toast('Bu cihazdaki yazıcı bağlantısı okunamadı.');}
+   finally{restoring.delete(id);}
+  }
+ }
+ window.addEventListener('workshop:owner',event=>{deviceOwner=event.detail;deviceEpoch++;void restoreDevices()});
+
  function deviceReading(kind,body){
   const moon=body?.result?.status;
   let state,task,percent,seconds,nozzle,bed;
@@ -128,17 +175,24 @@
  }
  function connectDevice(id){
   const printer=S.set.printers.find(p=>!p.removedAt&&String(p.id)===id);if(!printer)return;
-  const el=modal('Yazıcı bağlantısı','<form id="device-form"><b>'+e(printer.name)+'</b><label>Bağlantı türü<select name="kind">'+Object.entries(protocols).map(([k,[name]])=>'<option value="'+k+'">'+name+'</option>').join('')+'</select></label><label>Yazıcı veya sunucu adresi<input name="address" type="url" required autocomplete="off" placeholder="https://yazicim.example/"></label><label>API anahtarı (gerekiyorsa)<input type="password" name="key" autocomplete="off"></label><p class="about-note">Yalnızca kendi güvendiğin HTTPS sunucunu kullan. Sunucu bu uygulamadan erişime izin vermeli. Anahtar sadece girdiğin adrese gönderilir ve sayfa kapanınca veya yenilenince unutulur.</p><p class="about-note">Salt okunur izleme · Ekran açıkken 30 saniyede bir. Stok hareketi oluşturmaz.</p><p role="alert"></p><button type="submit" class="pri">Test et ve bağlan</button></form>');
+  const el=modal('Yazıcı bağlantısı','<form id="device-form"><b>'+e(printer.name)+'</b><label>Bağlantı türü<select name="kind">'+Object.entries(protocols).map(([k,[name]])=>'<option value="'+k+'">'+name+'</option>').join('')+'</select></label><label>Yazıcı veya sunucu adresi<input name="address" type="url" required autocomplete="off" placeholder="https://yazicim.example/"></label><label>API anahtarı (gerekiyorsa)<input type="password" name="key" autocomplete="off"></label><p class="about-note">Yalnızca kendi güvendiğin HTTPS sunucunu kullan. Sunucu bu uygulamadan erişime izin vermeli. Anahtar sadece girdiğin sunucuya gönderilir.</p><label class="device-remember"><input type="checkbox" name="remember" checked> Bu cihazda bağlantıyı hatırla</label><p class="about-note">Bilgiler bu cihazda şifrelenerek saklanır. Paylaşılan cihazlarda işareti kaldır.</p><p class="about-note">Salt okunur izleme · Ekran açıkken 30 saniyede bir. Stok hareketi oluşturmaz.</p><p role="alert"></p><button type="submit" class="pri">Test et ve bağlan</button></form>');
   if(!el)return;
   el.querySelector('form').onsubmit=async ev=>{
    ev.preventDefault();const form=ev.currentTarget,submit=form.querySelector('button'),note=form.querySelector('[role=alert]');
    if(submit.disabled)return;submit.disabled=true;note.textContent='Kontrol ediliyor…';
    try{
     const values=new FormData(form),kind=values.get('kind');
-    const link={kind,url:deviceUrl(values.get('address'),kind),key:values.get('key').trim()};
+    const link={kind,address:values.get('address'),url:deviceUrl(values.get('address'),kind),key:values.get('key').trim()};
     link.reading=await readDevice(link);
     if(!el.isConnected||!document.body.classList.contains('cloud-ready'))return;
-    detach(id);connections.set(id,link);close();paintDevice(id);toast('Yazıcı izlemeye bağlandı.');
+    let remembered=false;
+    const epoch=deviceEpoch;
+    if(values.has('remember')&&deviceOwner){
+     try{await rememberLink(deviceOwner,id,link);remembered=true;}catch{ /* session only */ }
+    }
+    if(epoch!==deviceEpoch||!el.isConnected)return;
+    detach(id);connections.set(id,link);close();paintDevice(id);
+    toast(remembered?'Bağlantı bu cihazda hatırlanacak.':'Yazıcı yalnızca bu oturum için bağlandı.');
    }catch(err){note.textContent=err.message;}finally{submit.disabled=false;}
   };
  }
@@ -148,7 +202,7 @@
  function pollAll(){if(!document.hidden&&document.body.classList.contains('cloud-ready'))for(const id of connections.keys())void pollDevice(id);}
  setInterval(pollAll,30000);
  document.addEventListener('visibilitychange',pollAll);
- window.addEventListener('workshop:logout',()=>{for(const id of connections.keys())detach(id);if(document.getElementById('device-form'))close();});
+ window.addEventListener('workshop:logout',()=>{deviceOwner=null;deviceEpoch++;bambuViews.clear();bambuAccountStatus=null;bambuStatusAt=0;cloudEmail='';for(const id of connections.keys())detach(id);if(document.getElementById('device-form'))close();});
  function printers(){
   const rows=(S.set.printers||[]).filter(p=>!p.removedAt&&(/bambu|\b(p2s|p1s|p1p|x1c|a1|h2d)\b/i.test(p.name+' '+(p.model||''))||p.bambuTelemetry||p.bambuCloudTelemetry));
 
@@ -177,8 +231,9 @@
   const t=p.bambuCloudTelemetry||{},history=t.history||[],age=Date.now()-Date.parse(t.reportedAt),fresh=Number.isFinite(age)&&age<=720000;
   const title='<div class="feature-head bambu-summary"><h3>'+e(p.name)+'</h3><span class="status-pill">'+(fresh?t.online===true?'● Bulut çevrimiçi':t.online===false?'● Yazıcı çevrimdışı':'● Bulut kontrolü alındı':'● Bulut verisi bekleniyor')+'</span>'+printerStatus(p)+'</div>'+tabs;
   if(bambuView==='connection'){
-   const a=bambuAccountStatus?.printerId===p.id?bambuAccountStatus:null,linked=a?.connected&&a.status!=='needs_login';
-   const status=a?linked?'Bağlı':a.status==='needs_login'?'Yeniden giriş gerekli':'Bağlı değil':!window.layerBambuCloud?'Kullanılamıyor':!bambuAccountStatus?'Kontrol ediliyor':bambuAccountStatus.error&&!bambuAccountStatus.printerId?'Kontrol başarısız':'Eşleşme yok';
+   const link=bambuAccountStatus?.links?.find(l=>l.printerId===p.id);
+   const a=link?{...bambuAccountStatus,...link,error:bambuAccountStatus.error||link.error,status:bambuAccountStatus.status==='needs_login'?'needs_login':link.status}:null,linked=a?.connected&&a.status!=='needs_login';
+   const status=bambuAccountStatus?.waiting?.includes(p.id)?'Model bekleniyor':a?linked?a.status==='missing'?'Hesapta bulunamadı':a.error?'Eşitleme bekliyor':'Bağlı':a.status==='needs_login'?'Yeniden giriş gerekli':'Bağlı değil':!window.layerBambuCloud?'Kullanılamıyor':!bambuAccountStatus?'Kontrol ediliyor':bambuAccountStatus.error&&!bambuAccountStatus.printerId?'Kontrol başarısız':'Eşleşme yok';
    return '<article class="bambu-panel" data-printer="'+e(p.id)+'" data-pane="'+bambuView+'">'+title+'<div class="bambu-metrics">'+metric('Bambu hesabı',status)+metric('Yazıcı',fresh?t.online===true?'Çevrimiçi':t.online===false?'Çevrimdışı':'Bilinmiyor':'Veri eski')+metric('Son eşitleme',timestamp(a?.lastSuccessAt||t.reportedAt))+metric('Sonraki kontrol',linked?timestamp(a.nextPollAt):'—')+'</div><p class="about-note">'+e(!a?'Bu yazıcı için doğrulanmış bir bulut bağlantısı yok.':a.error||(!fresh?'Son durum bilgisi güncel değil. Bulut hesabını ve yazıcının internet bağlantısını kontrol et.':'Bulut durumu alınabiliyor. Kontroller 3–5 dakika aralıklarla yapılır.'))+'</p><p><b>Ayrıntı kanalı</b> · '+e(t.detailStatus==='received'?'Veri alındı':t.detailReason||'Henüz doğrulanmadı')+'</p><div class="row">'+(linked?button('bambu-refresh','Durumu yenile',p.id):'')+button('cloud-account',linked?'Hesabı yönet':'Hesap bağlantısı',p.id)+button('bridge-help','Yerel bağlantı')+'</div></article>';
   }
   if(bambuView==='monitor'){
@@ -227,11 +282,19 @@
   const body=el.querySelector('#workshop-cloud-body');if(!body)return;
   const connected=data.connected&&data.status!=='needs_login';
   if(!connected){body.innerHTML='<p>Bambu hesabındaki yazıcıyı internet üzerinden takip etmek için e-posta koduyla bağlan.</p><label>Bambu hesabı e-posta<input type="email" id="workshop-cloud-email" value="'+e(cloudEmail)+'" autocomplete="email"></label>'+button('cloud-code',code?'Yeni kod gönder':'Doğrulama kodu gönder')+'<label>E-postadaki doğrulama kodu<input id="workshop-cloud-code" inputmode="numeric" autocomplete="one-time-code" placeholder="Kodu buraya yapıştır" maxlength="8"></label><p class="about-note" id="workshop-cloud-message" role="status">'+(code?'Kod gönderildi. E-postadaki kodu gir.':'Kod zaten geldiyse doğrudan aşağıdaki butonla hesabını bağlayabilirsin.')+'</p>'+button('cloud-verify','Hesabı bağla');return;}
-  el.dataset.matchedPrinter=data.printerId||'';
-  const switching=el.dataset.targetPrinter&&el.dataset.targetPrinter!==String(data.printerId);
-  const options=(switching?'<option value="" selected>Bulut yazıcısını seç</option>':'')+(data.devices||[]).map(d=>'<option value="'+e(d.serial)+'" '+(!switching&&d.serial===data.serial?'selected':'')+'>'+e(d.name+' '+d.model)+'</option>').join('');
-  const printers=(S.set.printers||[]).filter(p=>!p.removedAt&&(/bambu|\b(p2s|p1s|p1p|x1c|a1|h2d)\b/i.test(p.name+' '+p.model)||p.bambuCloudTelemetry)).map(p=>'<option value="'+e(p.id)+'" '+(String(p.id)===(el.dataset.targetPrinter||String(data.printerId))?'selected':'')+'>'+e(p.name)+'</option>').join('');
-  body.innerHTML='<p>Hesap bağlı. Bulut yazıcıyı 3–5 dakikada bir kontrol eder.</p>'+(switching&&data.printerId?'<p>Hesapta tek bir aktif eşleşme var. Yeni eşleşme mevcut yazıcının yerini alır.</p>':'')+(data.error&&!switching?'<p>'+e(data.error)+'</p>':'')+'<label>Bambu hesabındaki yazıcı<select id="workshop-cloud-serial">'+options+'</select></label><label>Atölye yazıcısı<select id="workshop-cloud-printer">'+printers+'</select></label><div class="row">'+button('cloud-select','Yazıcıyı eşleştir')+(data.printerId&&!switching?button('cloud-refresh','Durumu yenile'):'')+(switching&&data.printerId?'':button('cloud-disconnect','Bağlantıyı kaldır'))+'</div>'+(!switching&&data.lastSuccessAt?'<small>Son kontrol: '+e(new Date(data.lastSuccessAt).toLocaleString('tr-TR'))+'</small>':'');
+  const links=data.links||[],target=el.dataset.targetPrinter,link=links.find(l=>l.printerId===target);
+  const device=link&&data.devices?.find(d=>d.serial===link.serial);
+  const local=S.set.printers.find(p=>p.id===target&&!p.removedAt);
+  const free=(data.devices||[]).filter(d=>!links.some(l=>l.serial===d.serial));
+  el.dataset.serial=link?.serial||'';
+  const options=free.map(d=>'<option value="'+e(d.serial)+'">'+e([d.name,d.model,'…'+d.serial.slice(-4)].join(' · '))+'</option>').join('');
+  const printers=S.set.printers.filter(p=>!p.removedAt&&!links.some(l=>l.printerId===p.id)&&(!target||target===p.id)).map(p=>'<option value="'+e(p.id)+'">'+e(p.name)+'</option>').join('');
+  body.innerHTML='<p><b>'+e(local?.name||'Bambu Lab')+'</b></p><p>'+links.length+' yazıcı eşleşti. Uygulama kapalıyken de bulut kontrolü devam eder.</p>'+
+   (link?'<div class="box">'+e(device?device.name+' · '+device.model:'Hesapta görünmüyor')+'<small> · …'+e(link.serial.slice(-4))+'</small><p>Son eşitleme · '+e(timestamp(link.lastSuccessAt))+'</p><p>'+e(link.error||'')+'</p><div class="row">'+button('cloud-refresh','Durumu yenile')+button('cloud-unlink','Yalnız bu yazıcıyı ayır')+'</div></div>':
+   '<label>Atölye yazıcısı<select id="workshop-cloud-printer">'+printers+'</select></label><label>Bambu hesabındaki yazıcı<select id="workshop-cloud-serial"><option value="">Bulut yazıcısını seç</option>'+options+'</select></label>'+
+   (options&&printers?button('cloud-select','Bu yazıcıyı bağla'):'<p>Eşleşmemiş yazıcı bulunamadı. Bambu Handy’de aynı hesabı kontrol et.</p>'))+
+   (!link&&local?.model?(data.waiting?.includes(target)?'<p>'+e(local.model)+' hesabında tek bir cihaz olarak göründüğünde otomatik bağlanacak.</p>'+button('cloud-stop-wait','Otomatik eşleştirmeyi kapat'):button('cloud-wait','Tek '+e(local.model)+' bulununca bağla')):'')+
+   '<div class="row">'+button('cloud-status','Listeyi tekrar göster')+'</div><details class="settings-fold"><summary>Hesap ayarları</summary><p>Hesabı ayırırsan tüm yazıcıların bulut takibi durur.</p>'+button('cloud-disconnect','Bambu hesabını ayır')+'</details>';
  }
  async function cloudAccount(printerId){const el=modal('Bambu Cloud','<div id="workshop-cloud-body"><p>Bağlantı kontrol ediliyor…</p></div>');if(!el)return;el.dataset.targetPrinter=printerId||'';try{drawCloudAccount(el,await window.layerBambuCloud('status'))}catch(error){drawCloudAccount(el,{});el.querySelector('#workshop-cloud-message').textContent=error.message}}
  async function cloudAction(action,b){
@@ -246,13 +309,15 @@
      catch(error){message.textContent=error.message+' Kod e-postana ulaştıysa buradan doğrulayabilirsin.';}
      return;
     }
-    drawCloudAccount(el,await window.layerBambuCloud('verify',{email:cloudEmail,code:document.getElementById('workshop-cloud-code').value.trim()}));return;
+    drawCloudAccount(el,await window.layerBambuCloud('verify',{email:cloudEmail,code:document.getElementById('workshop-cloud-code').value.trim()}));await bambuStatus(true);return;
    }
-   if(action==='cloud-disconnect'&&!confirm('Bambu bulut bağlantısı kaldırılsın mı?'))return;
-   const args=action==='cloud-select'?{serial:document.getElementById('workshop-cloud-serial').value,printerId:document.getElementById('workshop-cloud-printer').value}:{};
+   if(action==='cloud-disconnect'&&!confirm('Bu hesaba bağlı tüm yazıcıların bulut takibi duracak. Hesabı ayırmak istiyor musun?'))return;
+   if(action==='cloud-wait'&&!confirm('Hesapta bu modelden yalnız bir yazıcı bulunursa otomatik bağlansın mı?'))return;
+   if(action==='cloud-unlink'&&!confirm('Sadece bu yazıcının bulut takibi duracak. Eşleşme kaldırılsın mı?'))return;
+   const args=action==='cloud-select'?{serial:document.getElementById('workshop-cloud-serial').value,printerId:document.getElementById('workshop-cloud-printer').value}:{printerId:el.dataset.targetPrinter,serial:el.dataset.serial};
    if(action==='cloud-select'){
     if(!args.serial||!args.printerId)throw Error('Bulut yazıcısını ve Atölye yazıcısını seç.');
-    if(el.dataset.matchedPrinter&&el.dataset.matchedPrinter!==args.printerId&&!confirm('Bulut takibi önceki yazıcıdan seçilen yazıcıya taşınsın mı?'))return;
+
     el.dataset.targetPrinter=args.printerId;
    }
    drawCloudAccount(el,await window.layerBambuCloud(action.slice(6),args));
@@ -344,14 +409,21 @@
  document.addEventListener('submit',event=>{if(event.target.id!=='workshop-adjust')return;event.preventDefault();const form=event.target,f=new FormData(form),delta=Number(f.get('qty'))*(f.get('direction')==='out'?-1:1);try{const item=S[form.dataset.kind]?.find(x=>x.id===form.dataset.id);const snapshot=item?{...item}:null;W.adjustStock(S,form.dataset.kind,form.dataset.id,delta);if(!save()){Object.assign(item,snapshot);return}close();render();toast('Stok güncellendi')}catch(error){toast(error.message)}});
  document.addEventListener('change',async event=>{if(event.target.id!=='workshop-qr-file'||!event.target.files?.length)return;const url=URL.createObjectURL(event.target.files[0]);try{const img=new Image();img.src=url;await img.decode();const code=decodeImage(img);if(!code)throw Error('QR kodu okunamadı');openStock(code)}catch(error){toast(error.message)}finally{URL.revokeObjectURL(url)}});
  document.addEventListener('click',async event=>{const b=event.target.closest('[data-workshop]');if(!b)return;const a=b.dataset.workshop,id=b.dataset.id;try{
-  if(a==='device-add')connectDevice(id);else if(a==='device-stop'){detach(id);paintDevice(id);}else if(a==='device-reload')await pollDevice(id);else if(a==='close')close();else if(a==='spool-inbox')await openSpoolReview();else if(a==='spool-open'){close();await openSpoolReview(id)}else if(a==='spool-confirm')await confirmSpools(b);else if(a==='cloud-account')await cloudAccount(id);else if(a.startsWith('cloud-')){await cloudAction(a,b);bambuStatusAt=0;}else if(a==='bridge-help')setupHelp();else if(a==='bambu-tab'){
+  if(a==='photo-view'){
+   const p=S.products.find(x=>String(x.id)===id);
+   if(!p?.photo)return;
+   const url=window.layerPhotoUrl?layerPhotoUrl(p.photo):p.photo;
+   const box=modal(e(p.name),'<figure class="studio-photo"><img src="'+e(url)+'" alt="'+e(p.name)+'"></figure>');
+   box?.querySelector('img')?.addEventListener('error',()=>{box.querySelector('figure').textContent='Fotoğraf açılamadı.'});
+   box?.querySelector('button')?.focus();
+  }else if(a==='device-add')connectDevice(id);else if(a==='device-stop'){if(deviceOwner)await linkIO(deviceOwner,id,'delete');detach(id);paintDevice(id);}else if(a==='device-reload')await pollDevice(id);else if(a==='close')close();else if(a==='spool-inbox')await openSpoolReview();else if(a==='spool-open'){close();await openSpoolReview(id)}else if(a==='spool-confirm')await confirmSpools(b);else if(a==='cloud-account')await cloudAccount(id);else if(a.startsWith('cloud-')){await cloudAction(a,b);bambuStatusAt=0;}else if(a==='bridge-help')setupHelp();else if(a==='bambu-tab'){
    const panel=b.closest('.bambu-panel[data-printer]');
    if(!panel||!bambuTabs.some(([key])=>key===id))return;
    bambuViews.set(panel.dataset.printer,id);
    redrawPrinter(panel);
    if(id==='connection')await bambuStatus();
   }
-  else if(a==='bambu-refresh'){if(String(bambuAccountStatus?.printerId)!==id)return;b.disabled=true;try{await window.layerBambuCloud('refresh');toast('Bulut kontrolü sıraya alındı');await bambuStatus(true)}finally{b.disabled=false}}
+  else if(a==='bambu-refresh'){if(!bambuAccountStatus?.links?.some(l=>String(l.printerId)===id))return;b.disabled=true;try{await window.layerBambuCloud('refresh',{printerId:id});toast('Bulut kontrolü sıraya alındı');await bambuStatus(true)}finally{b.disabled=false}}
   else if(a==='bambu-review'||a==='bambu-review-save'){
    const printer=S.set.printers.find(x=>x.id===id&&!x.removedAt),task=printer?.bambuCloudTelemetry?.history?.find(x=>x.id===b.dataset.taskId);if(!task)throw Error('Baskı geçmişi bulunamadı');
    if(a==='bambu-review')bambuReview(printer,task);
@@ -396,6 +468,7 @@
   else if(a==='notifications'){if(localStorage.getItem('layer-notifications')==='1')localStorage.removeItem('layer-notifications');else{localStorage.setItem('layer-notifications','1');localStorage.removeItem('layer-notification-seen');if(window.Notification?.permission==='default')await Notification.requestPermission()}decorate()}
  }catch(error){toast(error.message||'İşlem tamamlanamadı')}});
  window.addEventListener('layer:render',decorate);
+ window.addEventListener('online',pollAll);
  window.addEventListener('pagehide',stopCamera);
  window.LayerWorkshopUI={productArchive,printProfile};
 })();
